@@ -1,0 +1,405 @@
+from __future__ import annotations
+
+import io
+import math
+import re
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageFont
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from config import Settings  # noqa: E402
+from extractors import OCREngine, prepare_image_array  # noqa: E402
+from main import create_app  # noqa: E402
+from store import EmbeddingService  # noqa: E402
+
+
+def make_minimal_pdf(text: str) -> bytes:
+    """Construct a valid single-page PDF 1.4 byte payload containing selectable text."""
+    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    stream = f"BT /F1 14 Tf 72 720 Td ({escaped}) Tj ET".encode("latin-1")
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        (
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
+        ),
+        (
+            f"4 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+            + stream
+            + b"\nendstream\nendobj\n"
+        ),
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(buf))
+        buf.extend(obj)
+
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+
+    buf.extend(
+        (
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(buf)
+
+
+def make_text_png(lines: list[str], blank: bool = False) -> bytes:
+    """Create an in-memory PNG image with crisp dark text or a blank canvas."""
+    img = Image.new("RGB", (680, 220), color=(255, 255, 255))
+    if not blank:
+        draw = ImageDraw.Draw(img)
+        y = 32
+        for line in lines:
+            draw.text((28, y), line, fill=(15, 15, 15))
+            y += 38
+    out = io.BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
+
+
+class DeterministicTestEmbedder:
+    """Lightweight bag-of-words L2-normalized embedder for fast isolated API tests."""
+
+    is_ready = True
+    DIM = 64
+
+    def warmup(self) -> None:
+        self.is_ready = True
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for text in texts:
+            vec = [0.0] * self.DIM
+            tokens = re.findall(r"\w+", text.lower())
+            if not tokens:
+                vec[0] = 1.0
+            else:
+                for tok in tokens:
+                    idx = sum(ord(ch) for ch in tok) % self.DIM
+                    vec[idx] += 1.0
+            norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+            vectors.append([v / norm for v in vec])
+        return vectors
+
+
+class DeterministicTestOCR:
+    """Deterministic OCR stub simulating extracted text or blank screenshot."""
+
+    is_ready = True
+
+    def warmup(self) -> None:
+        self.is_ready = True
+
+    def extract_text(self, raw_bytes: bytes, min_confidence: float = 0.45) -> str:
+        img_array = prepare_image_array(raw_bytes)
+        if img_array.min() == 255 and img_array.max() == 255:
+            return ""
+        return "ERROR ECONNREFUSED 127.0.0.1:5432 PostgreSQL service offline"
+
+
+@pytest.fixture()
+def isolated_client(tmp_path: Path):
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_snaprecall",
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        yield client, settings
+
+
+def test_empty_vault_health_items_and_search(isolated_client):
+    client, _ = isolated_client
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    payload = health.json()
+    assert payload["status"] == "ok"
+    assert payload["collection_count"] == 0
+    assert payload["model_ready"] is True
+    assert payload["ocr_ready"] is True
+
+    items = client.get("/api/items")
+    assert items.status_code == 200
+    assert items.json() == {"items": [], "total": 0}
+
+    search = client.get("/api/search", params={"q": "database error", "limit": 6})
+    assert search.status_code == 200
+    assert search.json() == {
+        "query": "database error",
+        "results": [],
+        "total_indexed": 0,
+    }
+
+
+def test_ingest_notes_pdf_image_non_ascii_and_delete(isolated_client):
+    client, settings = isolated_client
+
+    # 1. Ingest Markdown note with non-ASCII filename
+    md_res = client.post(
+        "/api/ingest",
+        files={"file": ("設計メモ_cache.md", b"# Redis TTL\nSet maxmemory-policy allkeys-lru.\n", "text/markdown")},
+        data={"note": "Production cache eviction configuration"},
+    )
+    assert md_res.status_code == 201
+    md_doc = md_res.json()
+    assert md_doc["filename"] == "設計メモ_cache.md"
+    assert md_doc["file_type"] == "note"
+    assert md_doc["stored_filename"].endswith(".md")
+    assert md_doc["stored_filename"].isascii()
+
+    # 2. Ingest PDF document
+    pdf_bytes = make_minimal_pdf("Quarterly cloud invoice AWS EC2 GPU training receipt")
+    pdf_res = client.post(
+        "/api/ingest",
+        files={"file": ("invoice_q4.pdf", pdf_bytes, "application/pdf")},
+        data={"note": "December infrastructure expense"},
+    )
+    assert pdf_res.status_code == 201
+    pdf_doc = pdf_res.json()
+    assert pdf_doc["file_type"] == "pdf"
+    assert "AWS EC2" in pdf_doc["full_text"]
+
+    # 3. Ingest non-blank image
+    png_bytes = make_text_png(["PostgreSQL error"])
+    img_res = client.post(
+        "/api/ingest",
+        files={"file": ("スクリーンショット.png", png_bytes, "image/png")},
+        data={"note": ""},
+    )
+    assert img_res.status_code == 201
+    img_doc = img_res.json()
+    assert img_doc["file_type"] == "image"
+    assert "ECONNREFUSED" in img_doc["full_text"]
+
+    # 4. Verify static serving under /files
+    static_res = client.get(img_doc["file_url"])
+    assert static_res.status_code == 200
+    assert static_res.content == png_bytes
+
+    # 5. Verify reverse chronological order in /api/items
+    items_res = client.get("/api/items")
+    assert items_res.status_code == 200
+    items = items_res.json()["items"]
+    assert len(items) == 3
+    assert [i["id"] for i in items] == [img_doc["id"], pdf_doc["id"], md_doc["id"]]
+
+    # 6. Verify hybrid search ranks keyword match highest with snippet & matched terms
+    search_res = client.get("/api/search", params={"q": "ECONNREFUSED PostgreSQL", "limit": 6})
+    assert search_res.status_code == 200
+    hits = search_res.json()["results"]
+    assert len(hits) >= 1
+    assert hits[0]["id"] == img_doc["id"]
+    assert hits[0]["keyword_boost"] > 0
+    assert "econnrefused" in hits[0]["matched_terms"]
+    assert "ECONNREFUSED" in hits[0]["snippet"]
+
+    # 7. Delete image document and verify file is removed from uploads/
+    stored_path = settings.uploads_dir / img_doc["stored_filename"]
+    assert stored_path.exists()
+    del_res = client.delete(f"/api/items/{img_doc['id']}")
+    assert del_res.status_code == 200
+    assert del_res.json() == {"deleted": True, "id": img_doc["id"], "file_removed": True}
+    assert not stored_path.exists()
+
+    # 8. Deleting unknown document returns 404
+    missing_del = client.delete("/api/items/nonexistent_id")
+    assert missing_del.status_code == 404
+
+
+def test_ingest_validation_and_edge_cases(isolated_client):
+    client, settings = isolated_client
+
+    # Blank image with blank note -> 400 Bad Request, no orphan file left
+    blank_png = make_text_png([], blank=True)
+    res_blank = client.post(
+        "/api/ingest",
+        files={"file": ("blank.png", blank_png, "image/png")},
+        data={"note": "   "},
+    )
+    assert res_blank.status_code == 400
+    assert list(settings.uploads_dir.iterdir()) == []
+
+    # Blank image WITH non-empty note -> allowed!
+    res_with_note = client.post(
+        "/api/ingest",
+        files={"file": ("diagram_without_ocr.png", blank_png, "image/png")},
+        data={"note": "Hand-drawn architecture diagram of ingest pipeline"},
+    )
+    assert res_with_note.status_code == 201
+    assert "Hand-drawn architecture diagram" in res_with_note.json()["preview"]
+
+    # Corrupt image -> 400
+    res_corrupt_img = client.post(
+        "/api/ingest",
+        files={"file": ("broken.png", b"not-a-real-png-header", "image/png")},
+        data={"note": "fallback note"},
+    )
+    assert res_corrupt_img.status_code == 400
+
+    # Corrupt PDF -> 400
+    res_corrupt_pdf = client.post(
+        "/api/ingest",
+        files={"file": ("broken.pdf", b"%PDF-broken-content", "application/pdf")},
+        data={"note": ""},
+    )
+    assert res_corrupt_pdf.status_code == 400
+
+    # Invalid UTF-8 text file -> 400
+    res_bad_utf8 = client.post(
+        "/api/ingest",
+        files={"file": ("binary.txt", b"\xff\xfe\x00\x80", "text/plain")},
+        data={"note": ""},
+    )
+    assert res_bad_utf8.status_code == 400
+
+    # Unsupported extension -> 400
+    res_unsupported = client.post(
+        "/api/ingest",
+        files={"file": ("archive.zip", b"PK\x03\x04", "application/zip")},
+        data={"note": "zip"},
+    )
+    assert res_unsupported.status_code == 400
+
+    # Empty (0-byte) file -> 400
+    res_empty_file = client.post(
+        "/api/ingest",
+        files={"file": ("empty.md", b"", "text/markdown")},
+        data={"note": "even with note"},
+    )
+    assert res_empty_file.status_code == 400
+
+    # Whitespace-only search query returns empty results cleanly
+    res_blank_search = client.get("/api/search", params={"q": "   ", "limit": 6})
+    assert res_blank_search.status_code == 200
+    assert res_blank_search.json()["results"] == []
+
+
+def test_shared_stored_file_only_unlinked_when_unreferenced(tmp_path: Path):
+    """Deleting one record sharing a stored file must keep the file until all references are gone."""
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_shared_file_ref",
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        store = app.state.store
+        first = store.ingest(
+            raw_bytes=b"shared markdown content",
+            display_filename="shared.md",
+            stored_filename="shared_ref.md",
+            file_type="note",
+            full_text="shared markdown content",
+            note="first ref",
+        )
+        second = store.ingest(
+            raw_bytes=b"shared markdown content",
+            display_filename="shared.md",
+            stored_filename="shared_ref.md",
+            file_type="note",
+            full_text="shared markdown content",
+            note="second ref",
+        )
+        shared_path = settings.uploads_dir / "shared_ref.md"
+        assert shared_path.exists()
+
+        del_first = client.delete(f"/api/items/{first.id}")
+        assert del_first.status_code == 200
+        assert del_first.json()["file_removed"] is False
+        assert shared_path.exists()
+
+        del_second = client.delete(f"/api/items/{second.id}")
+        assert del_second.status_code == 200
+        assert del_second.json()["file_removed"] is True
+        assert not shared_path.exists()
+
+
+def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):
+    """Verify actual RapidOCR + SentenceTransformer all-MiniLM-L6-v2 + ChromaDB pipeline."""
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_real_pipeline",
+    )
+    app = create_app(
+        settings=settings,
+        embedder=EmbeddingService(model_name=settings.embedding_model_name),
+        ocr_engine=OCREngine(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["model_ready"] is True
+        assert health.json()["ocr_ready"] is True
+
+        # Render high-contrast screenshot image with large legible text for real RapidOCR recognition
+        img = Image.new("RGB", (920, 200), color=(255, 255, 255))
+        draw = ImageDraw.Draw(img)
+        try:
+            font = ImageFont.truetype("arial.ttf", 34)
+        except OSError:
+            font = ImageFont.load_default(size=34)
+        draw.text(
+            (36, 68),
+            "Kubernetes CrashLoopBackOff memory limit",
+            fill=(15, 15, 15),
+            font=font,
+        )
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        up_img = client.post(
+            "/api/ingest",
+            files={"file": ("k8s_alert.png", buf.getvalue(), "image/png")},
+            data={"note": ""},
+        )
+        assert up_img.status_code == 201
+        created = up_img.json()
+        assert created["file_type"] == "image"
+        assert "kubernetes" in created["full_text"].lower()
+        assert "memory" in created["full_text"].lower()
+
+        up_note = client.post(
+            "/api/ingest",
+            files={"file": ("sourdough.md", b"Mix flour water starter and bulk ferment overnight.", "text/markdown")},
+            data={"note": "Weekend baking recipe"},
+        )
+        assert up_note.status_code == 201
+
+        # Semantic search query without exact keyword overlap ("container out of memory crash")
+        search = client.get("/api/search", params={"q": "container pod crashing memory", "limit": 6})
+        assert search.status_code == 200
+        results = search.json()["results"]
+        assert len(results) == 2
+        assert results[0]["id"] == created["id"]
+        assert 0.0 < results[0]["score"] <= 1.0
