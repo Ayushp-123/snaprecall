@@ -1,0 +1,99 @@
+# SnapRecall
+
+**Local-first personal knowledge retrieval for screenshots, PDFs, and notes — searchable by meaning and keyword.**
+
+SnapRecall extracts text locally from screenshots (`png`, `jpg`, `jpeg`, `webp`), PDFs (`pdf`), and plain text/Markdown notes (`txt`, `md`), embeds the content with `all-MiniLM-L6-v2`, indexes it in an on-disk `ChromaDB` collection, and serves an editorial retrieval workspace in React.
+
+---
+
+## Architecture Overview
+
+```text
+snaprecall/
+├── VISION.md                  # Product vision, privacy boundaries, visual direction
+├── PROGRESS.md                # Milestone tracking & verified status
+├── README.md                  # Setup & API reference
+├── .gitignore                 # Excludes venvs, caches, uploads/, chroma_db/, node_modules/, dist/
+├── backend/
+│   ├── main.py                # FastAPI entrypoint, CORS, /files static mount, routes
+│   ├── config.py              # Paths, allowed extensions, OCR/search thresholds
+│   ├── schemas.py             # Pydantic response models
+│   ├── extractors.py          # RapidOCR, pypdf, and UTF-8 extraction + validation
+│   ├── store.py               # ChromaDB PersistentClient, MiniLM embeddings, hybrid ranking
+│   ├── requirements.txt       # Runtime Python dependencies
+│   ├── requirements-dev.txt   # Runtime + pytest/httpx test dependencies
+│   ├── tests/
+│   │   └── test_api.py        # FastAPI, validation, and real OCR/MiniLM/ChromaDB tests
+│   ├── uploads/               # Stored source files served at /files (auto-created, gitignored)
+│   └── chroma_db/             # Persistent ChromaDB cosine HNSW index (auto-created, gitignored)
+└── frontend/
+    ├── index.html             # Editorial typography & page metadata
+    ├── package.json           # Vite, React, Tailwind CSS, lucide-react
+    ├── vite.config.js         # Dev server (127.0.0.1:5173) & /api, /files proxy
+    ├── tests/
+    │   └── format.test.mjs    # Node built-in unit tests for highlighting & formatters
+    └── src/
+        ├── App.jsx            # Asymmetric two-zone workspace & state orchestration
+        ├── api.js             # REST client helpers
+        ├── utils/format.js    # Highlight segment splitting & metadata formatters
+        └── components/        # SearchHeader, IngestPanel, VaultList, DetailInspector, HighlightText
+```
+
+### Hybrid Retrieval Flow
+1. **Ingest:** Files are validated by extension and decoded locally. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through `pypdf`. Text/Markdown files are decoded as UTF-8.
+2. **Index:** Validated files are saved to `backend/uploads/` with safe collision-free ASCII filenames. User note + extracted text are embedded using `sentence-transformers/all-MiniLM-L6-v2` and stored in `backend/chroma_db/` with `hnsw:space: "cosine"`.
+3. **Search:** `GET /api/search` queries ChromaDB for semantic nearest neighbors, normalizes cosine similarity to `[0, 1]`, applies a deterministic keyword-match boost when query terms appear in the document text, filename, or user note, and extracts a contextual snippet around matched terms.
+
+---
+
+## Windows Setup Instructions
+
+### Prerequisites
+- **Python 3.12** (recommended on Windows for prebuilt `onnxruntime`, `torch`, and `chromadb` wheels; use `py -3.12` if a newer preview Python is your system default)
+- **Node.js 20+** and **npm**
+
+### 1. Backend Setup & Startup (PowerShell)
+```powershell
+cd snaprecall\backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+To run the backend test suite:
+```powershell
+pip install -r requirements-dev.txt
+pytest -v tests/test_api.py
+```
+
+> **First-run note:** On initial startup, `sentence-transformers` downloads `all-MiniLM-L6-v2` (~90 MB) and `RapidOCR` downloads its lightweight ONNX OCR models into your local cache. Subsequent runs work offline.
+
+### 2. Frontend Setup & Startup (PowerShell, second terminal)
+```powershell
+cd snaprecall\frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/` in your browser (Vite proxies `/api` and `/files` to `http://127.0.0.1:8000`).
+
+To run frontend utility tests and production build:
+```powershell
+node --test tests/format.test.mjs
+npm run build
+```
+
+---
+
+## API Endpoint Summary
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Returns backend status, indexed ChromaDB item count, and embedding/OCR model readiness. |
+| `POST` | `/api/ingest` | Multipart form upload (`file` + optional `note`). Extracts text, embeds, stores in `uploads/` and `chroma_db/`, and returns the created record. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
+| `GET` | `/api/search?q=...&limit=6` | Runs semantic vector search + deterministic keyword boost. Returns ranked matches with `score`, `semantic_score`, `keyword_boost`, `matched_terms`, relevant `snippet`, and `file_url`. |
+| `GET` | `/api/items` | Lists all indexed documents in reverse chronological order (`created_at` descending). |
+| `DELETE` | `/api/items/{doc_id}` | Deletes a record from ChromaDB and removes its stored file from `uploads/` if no other record references it. |
+| `GET` | `/files/{stored_filename}` | Serves stored screenshots, PDFs, and notes directly from `uploads/`. |
