@@ -17,6 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
 from config import Settings  # noqa: E402
 from extractors import OCREngine, prepare_image_array  # noqa: E402
 from main import create_app  # noqa: E402
+from scripts.seed_demo import DEMO_ITEMS, seed_via_post, seed_via_store  # noqa: E402
 from store import EmbeddingService  # noqa: E402
 
 
@@ -473,6 +474,62 @@ def test_duplicate_sha256_detection_and_force_reingest(isolated_client):
         json={"title": "Runbook", "content": "Restart worker queue", "note": "ops"},
     )
     assert forced_query_note.status_code == 201
+
+
+def test_settings_reads_env_overrides(monkeypatch):
+    """Verify SNAPRECALL_* environment variables configure Settings cleanly."""
+    monkeypatch.setenv("SNAPRECALL_HOST", "0.0.0.0")
+    monkeypatch.setenv("SNAPRECALL_PORT", "8123")
+    monkeypatch.setenv(
+        "SNAPRECALL_CORS_ORIGINS",
+        "http://127.0.0.1:5173/, http://localhost:5173 ",
+    )
+    monkeypatch.setenv("SNAPRECALL_OCR_MIN_CONFIDENCE", "0.62")
+
+    cfg = Settings()
+    assert cfg.host == "0.0.0.0"
+    assert cfg.port == 8123
+    assert cfg.cors_origins == ("http://127.0.0.1:5173", "http://localhost:5173")
+    assert cfg.ocr_min_confidence == pytest.approx(0.62)
+
+
+def test_demo_seed_script_is_idempotent(isolated_client, tmp_path: Path):
+    """Running demo seeding twice via API or direct store creates once and skips 409 duplicates."""
+    client, _ = isolated_client
+
+    def post_note(item: dict[str, str]):
+        resp = client.post("/api/ingest/note", json=item)
+        return resp.status_code, resp.json()
+
+    created_1, skipped_1 = seed_via_post(post_note, quiet=True)
+    assert created_1 == len(DEMO_ITEMS)
+    assert skipped_1 == 0
+    assert client.get("/api/items").json()["total"] == len(DEMO_ITEMS)
+
+    created_2, skipped_2 = seed_via_post(post_note, quiet=True)
+    assert created_2 == 0
+    assert skipped_2 == len(DEMO_ITEMS)
+    assert client.get("/api/items").json()["total"] == len(DEMO_ITEMS)
+
+    # Also verify direct store mode idempotency
+    direct_settings = Settings(
+        uploads_dir=tmp_path / "seed_uploads",
+        chroma_dir=tmp_path / "seed_chroma",
+        collection_name="test_seed_store",
+    )
+    direct_app = create_app(
+        settings=direct_settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(direct_app):
+        store = direct_app.state.store
+        s_created_1, s_skipped_1 = seed_via_store(store, quiet=True)
+        s_created_2, s_skipped_2 = seed_via_store(store, quiet=True)
+        assert (s_created_1, s_skipped_1) == (len(DEMO_ITEMS), 0)
+        assert (s_created_2, s_skipped_2) == (0, len(DEMO_ITEMS))
+        assert store.count() == len(DEMO_ITEMS)
 
 
 def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):

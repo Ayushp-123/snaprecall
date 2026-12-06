@@ -13,20 +13,25 @@ snaprecall/
 ├── VISION.md                  # Product vision, privacy boundaries, visual direction
 ├── PROGRESS.md                # Milestone tracking & verified status
 ├── README.md                  # Setup & API reference
+├── LICENSE                    # MIT License (2026 Ayush Patnayak)
 ├── .gitignore                 # Excludes venvs, caches, uploads/, chroma_db/, node_modules/, dist/
 ├── backend/
+│   ├── .env.example           # Backend host, port, CORS, and OCR threshold defaults
 │   ├── main.py                # FastAPI entrypoint, CORS, /files static mount, routes
-│   ├── config.py              # Paths, allowed extensions, OCR/search thresholds
+│   ├── config.py              # Env-backed paths, server bind, CORS, OCR/search thresholds
 │   ├── schemas.py             # Pydantic response models
 │   ├── extractors.py          # RapidOCR, pypdf, and UTF-8 extraction + validation
 │   ├── store.py               # ChromaDB PersistentClient, MiniLM embeddings, hybrid ranking
 │   ├── requirements.txt       # Runtime Python dependencies
 │   ├── requirements-dev.txt   # Runtime + pytest/httpx test dependencies
+│   ├── scripts/
+│   │   └── seed_demo.py       # Idempotent demo seed script (API or direct store)
 │   ├── tests/
 │   │   └── test_api.py        # FastAPI, validation, and real OCR/MiniLM/ChromaDB tests
 │   ├── uploads/               # Stored source files served at /files (auto-created, gitignored)
 │   └── chroma_db/             # Persistent ChromaDB cosine HNSW index (auto-created, gitignored)
 └── frontend/
+    ├── .env.example           # Frontend VITE_API_BASE_URL configuration
     ├── index.html             # Editorial typography & page metadata
     ├── package.json           # Vite, React, Tailwind CSS, lucide-react
     ├── vite.config.js         # Dev server (127.0.0.1:5173) & /api, /files proxy
@@ -60,6 +65,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+Copy-Item .env.example .env   # optional: customize host, port, CORS, or OCR confidence
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -69,11 +75,18 @@ pip install -r requirements-dev.txt
 pytest -v tests/test_api.py
 ```
 
+To seed realistic sample items (train/travel pass, Wi-Fi setup, FastAPI snippet, and hardware receipt) idempotently:
+```powershell
+python scripts/seed_demo.py
+```
+> The script automatically uses the running API at `http://127.0.0.1:8000` (skipping `409` duplicates cleanly) or falls back to the local ChromaDB store if the server is stopped.
+
 > **First-run note:** On initial startup, `sentence-transformers` downloads `all-MiniLM-L6-v2` (~90 MB) and `RapidOCR` downloads its lightweight ONNX OCR models into your local cache. Subsequent runs work offline.
 
 ### 2. Frontend Setup & Startup (PowerShell, second terminal)
 ```powershell
 cd snaprecall\frontend
+Copy-Item .env.example .env   # optional: leave VITE_API_BASE_URL blank to use Vite's proxy
 npm install
 npm run dev
 ```
@@ -99,3 +112,8 @@ npm run build
 | `GET` | `/api/items` | Lists all indexed documents in reverse chronological order (`created_at` descending). |
 | `DELETE` | `/api/items/{doc_id}` | Deletes a record from ChromaDB and removes its stored file from `uploads/` if no other record references it. |
 | `GET` | `/files/{stored_filename}` | Serves stored screenshots, PDFs, and notes directly from `uploads/`. |
+
+---
+
+## License
+Released under the [MIT License](LICENSE).

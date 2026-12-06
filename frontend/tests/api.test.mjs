@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ingestFile, ingestQuickNote } from '../src/api.js';
+import {
+  buildApiUrl,
+  ingestFile,
+  ingestQuickNote,
+  normalizeApiBase,
+  resolveFileUrl,
+} from '../src/api.js';
+
+test('normalizeApiBase, buildApiUrl, and resolveFileUrl handle trailing slashes', () => {
+  assert.equal(normalizeApiBase('http://127.0.0.1:8000/// '), 'http://127.0.0.1:8000');
+  assert.equal(buildApiUrl('/api/health', ''), '/api/health');
+  assert.equal(
+    buildApiUrl('api/search?q=test', 'http://127.0.0.1:8000/'),
+    'http://127.0.0.1:8000/api/search?q=test'
+  );
+  assert.equal(
+    resolveFileUrl('/files/sample.png', 'http://127.0.0.1:8000/'),
+    'http://127.0.0.1:8000/files/sample.png'
+  );
+  assert.equal(
+    resolveFileUrl('https://example.com/a.png', 'http://127.0.0.1:8000'),
+    'https://example.com/a.png'
+  );
+});
 
 test('ingestFile surfaces duplicateOf on 409 and sends allow_duplicate when forced', async () => {
   const originalFetch = globalThis.fetch;

@@ -6,6 +6,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(BASE_DIR / ".env", override=False)
+except ImportError:
+    pass
+
 ALLOWED_IMAGE_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 ALLOWED_PDF_EXTENSIONS: frozenset[str] = frozenset({".pdf"})
 ALLOWED_TEXT_EXTENSIONS: frozenset[str] = frozenset({".txt", ".md"})
@@ -13,11 +20,53 @@ ALLOWED_EXTENSIONS: frozenset[str] = (
     ALLOWED_IMAGE_EXTENSIONS | ALLOWED_PDF_EXTENSIONS | ALLOWED_TEXT_EXTENSIONS
 )
 
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:4173",
+    "http://localhost:4173",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+)
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float, min_val: float = 0.0, max_val: float = 1.0) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return default
+    return max(min_val, min(max_val, parsed))
+
+
+def _env_cors_origins(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    origins = tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
+    return origins or default
+
 
 @dataclass(frozen=True)
 class Settings:
-    """Runtime paths and model configuration for SnapRecall backend."""
+    """Runtime paths, server bind, and model configuration for SnapRecall backend."""
 
+    host: str = field(
+        default_factory=lambda: os.getenv("SNAPRECALL_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    )
+    port: int = field(default_factory=lambda: _env_int("SNAPRECALL_PORT", 8000))
     uploads_dir: Path = field(
         default_factory=lambda: Path(
             os.getenv("SNAPRECALL_UPLOADS_DIR", str(BASE_DIR / "uploads"))
@@ -36,13 +85,12 @@ class Settings:
             "SNAPRECALL_EMBEDDING_MODEL", "all-MiniLM-L6-v2"
         )
     )
-    ocr_min_confidence: float = 0.45
+    ocr_min_confidence: float = field(
+        default_factory=lambda: _env_float("SNAPRECALL_OCR_MIN_CONFIDENCE", 0.45)
+    )
     max_file_size_bytes: int = 50 * 1024 * 1024
-    cors_origins: tuple[str, ...] = (
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+    cors_origins: tuple[str, ...] = field(
+        default_factory=lambda: _env_cors_origins(
+            "SNAPRECALL_CORS_ORIGINS", DEFAULT_CORS_ORIGINS
+        )
     )

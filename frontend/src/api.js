@@ -1,4 +1,14 @@
-const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
+export function normalizeApiBase(rawBase = '') {
+  return String(rawBase || '').trim().replace(/\/+$/, '');
+}
+
+const API_BASE = normalizeApiBase(import.meta.env?.VITE_API_BASE_URL || '');
+
+export function buildApiUrl(path, baseUrl = API_BASE) {
+  const cleanBase = normalizeApiBase(baseUrl);
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${cleanBase}${normalizedPath}`;
+}
 
 async function buildApiError(response, fallback) {
   let message = fallback;
@@ -35,14 +45,14 @@ function normalizeOptions(options) {
   return typeof options === 'boolean' ? { force: options } : options || {};
 }
 
-export function resolveFileUrl(fileUrl) {
+export function resolveFileUrl(fileUrl, baseUrl = API_BASE) {
   if (!fileUrl) return '';
   if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
-  return `${API_BASE}${fileUrl.startsWith('/') ? '' : '/'}${fileUrl}`;
+  return buildApiUrl(fileUrl, baseUrl);
 }
 
 export async function fetchHealth({ signal } = {}) {
-  const res = await fetch(`${API_BASE}/api/health`, { signal });
+  const res = await fetch(buildApiUrl('/api/health'), { signal });
   if (!res.ok) {
     throw await buildApiError(res, 'Failed to check backend health.');
   }
@@ -50,7 +60,7 @@ export async function fetchHealth({ signal } = {}) {
 }
 
 export async function fetchItems({ signal } = {}) {
-  const res = await fetch(`${API_BASE}/api/items`, { signal });
+  const res = await fetch(buildApiUrl('/api/items'), { signal });
   if (!res.ok) {
     throw await buildApiError(res, 'Failed to load vault items.');
   }
@@ -62,7 +72,7 @@ export async function searchItems(query, limit = 6, { signal } = {}) {
     q: query,
     limit: String(limit),
   });
-  const res = await fetch(`${API_BASE}/api/search?${params.toString()}`, { signal });
+  const res = await fetch(buildApiUrl(`/api/search?${params.toString()}`), { signal });
   if (!res.ok) {
     throw await buildApiError(res, 'Search request failed.');
   }
@@ -78,7 +88,7 @@ export async function ingestFile(file, note = '', options = {}) {
     formData.append('allow_duplicate', 'true');
   }
 
-  const res = await fetch(`${API_BASE}/api/ingest`, {
+  const res = await fetch(buildApiUrl('/api/ingest'), {
     method: 'POST',
     body: formData,
     signal,
@@ -98,7 +108,7 @@ export async function ingestQuickNote(
   const { signal, force: optionForce = false } = normalizeOptions(options);
   const allowDuplicate = Boolean(payloadForce || optionForce);
 
-  const res = await fetch(`${API_BASE}/api/ingest/note`, {
+  const res = await fetch(buildApiUrl('/api/ingest/note'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -116,7 +126,7 @@ export async function ingestQuickNote(
 }
 
 export async function deleteItem(docId) {
-  const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(docId)}`, {
+  const res = await fetch(buildApiUrl(`/api/items/${encodeURIComponent(docId)}`), {
     method: 'DELETE',
   });
   if (!res.ok) {

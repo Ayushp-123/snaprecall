@@ -34,6 +34,14 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Display inline `409` duplicate notice in `frontend/src/components/IngestPanel.jsx` with `Inspect existing` (opens `DetailInspector`) and `Save anyway` actions.
 - [x] Consolidate compact category filter pills (`All`, `Images`, `PDFs`, `Notes`) with per-type counts inside `frontend/src/components/VaultList.jsx` directly above the vault/search stream, preserving search score order when filtering search results.
 - [x] Verified `pytest -v tests/test_api.py` (`7 passed in 16.69s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`7 passed, 0 failed`), and `npm run build` (`built in 3.66s`).
+- [x] Committed as `feat: add vault category filters and sha256 duplicate detection`.
+
+## Polish Plan — Step 3: Environment Config, Demo Seed Script & MIT License
+- [x] Add `snaprecall/backend/.env.example` (`SNAPRECALL_HOST`, `SNAPRECALL_PORT`, `SNAPRECALL_CORS_ORIGINS`, `SNAPRECALL_OCR_MIN_CONFIDENCE`) and wire `Settings` (`backend/config.py`) + `main.py` with `python-dotenv` loading and safe fallback defaults.
+- [x] Add `snaprecall/frontend/.env.example` (`VITE_API_BASE_URL`) and helper `buildApiUrl()` / `normalizeApiBase()` in `frontend/src/api.js` stripping trailing slashes cleanly.
+- [x] Create idempotent CLI seed script `snaprecall/backend/scripts/seed_demo.py` (supports running API `POST /api/ingest/note` skipping `409` duplicates, or direct `SnapRecallStore` fallback when offline).
+- [x] Add `snaprecall/LICENSE` (MIT License, Copyright 2026 Ayush Patnayak) and document env templates + seeding in `snaprecall/README.md`.
+- [x] Verified `python scripts/seed_demo.py --help`, `pytest -v tests/test_api.py` (`9 passed in 20.41s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`8 passed, 0 failed`), and `npm run build` (`built in 5.02s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

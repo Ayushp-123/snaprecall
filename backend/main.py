@@ -280,3 +280,10 @@ def create_app(
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    runtime_cfg = app.state.settings
+    uvicorn.run("main:app", host=runtime_cfg.host, port=runtime_cfg.port)
