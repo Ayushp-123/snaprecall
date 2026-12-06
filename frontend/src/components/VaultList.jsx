@@ -44,10 +44,19 @@ function MediaThumb({ item }) {
   );
 }
 
+const FILTER_OPTIONS = [
+  { id: 'all', label: 'All' },
+  { id: 'image', label: 'Images' },
+  { id: 'pdf', label: 'PDFs' },
+  { id: 'note', label: 'Notes' },
+];
+
 export default function VaultList({
   items,
   totalVaultCount,
+  typeCounts = { all: 0, image: 0, pdf: 0, note: 0 },
   activeTypeFilter,
+  onChangeTypeFilter,
   onResetTypeFilter,
   isSearchActive,
   activeQuery,
@@ -117,15 +126,6 @@ export default function VaultList({
         </div>
 
         <div className="flex items-center gap-2">
-          {activeTypeFilter !== 'all' && (
-            <button
-              type="button"
-              onClick={onResetTypeFilter}
-              className="inline-flex h-8 items-center border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 font-mono text-[11px] text-[#57534B] hover:border-[#181715] hover:text-[#181715]"
-            >
-              Filter: {activeTypeFilter} ×
-            </button>
-          )}
           {isSearchActive && (
             <button
               type="button"
@@ -137,6 +137,40 @@ export default function VaultList({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Compact Type Filter Pills */}
+      <div
+        className="mb-4 flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Filter items by format"
+      >
+        {FILTER_OPTIONS.map((filter) => {
+          const active = activeTypeFilter === filter.id;
+          const count = typeCounts[filter.id] ?? 0;
+          return (
+            <button
+              key={filter.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChangeTypeFilter?.(filter.id)}
+              className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors ${
+                active
+                  ? 'border-[#B84323] bg-[#B84323] font-medium text-white'
+                  : 'border-[#DFD9CD] bg-[#FFFFFF] text-[#57534B] hover:border-[#181715] hover:text-[#181715]'
+              }`}
+            >
+              <span>{filter.label}</span>
+              <span
+                className={`font-mono text-[11px] tabular-nums ${
+                  active ? 'text-[#FDECE7]' : 'text-[#878176]'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Empty States */}

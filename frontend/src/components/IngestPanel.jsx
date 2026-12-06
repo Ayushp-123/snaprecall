@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Clipboard,
+  CopyCheck,
+  Eye,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -10,8 +12,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ingestDocument, ingestQuickNote } from '../api';
-import { buildClipboardImageFilename, formatBytes } from '../utils/format';
+import { ingestFile, ingestQuickNote } from '../api';
+import {
+  buildClipboardImageFilename,
+  formatBytes,
+  formatTimestamp,
+} from '../utils/format';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.md';
 
@@ -32,7 +38,12 @@ function isEditableTarget(target) {
   );
 }
 
-export default function IngestPanel({ onIngested, onCloseModal, isModal = false }) {
+export default function IngestPanel({
+  onIngested,
+  onInspectItem,
+  onCloseModal,
+  isModal = false,
+}) {
   const fileInputId = useId();
   const noteTitleId = useId();
   const noteContentId = useId();
@@ -52,6 +63,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [duplicateConflict, setDuplicateConflict] = useState(null);
   const [successRecord, setSuccessRecord] = useState(null);
 
   useEffect(() => {
@@ -69,6 +81,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
     setSelectedFile(file);
     setIsClipboardPaste(fromClipboard);
     setErrorMessage('');
+    setDuplicateConflict(null);
     setSuccessRecord(null);
   }
 
@@ -115,6 +128,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
     if (nextMode === captureMode || isSubmitting) return;
     setCaptureMode(nextMode);
     setErrorMessage('');
+    setDuplicateConflict(null);
     setSuccessRecord(null);
   }
 
@@ -130,6 +144,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
     setIsClipboardPaste(false);
     setPreviewUrl('');
     setErrorMessage('');
+    setDuplicateConflict(null);
     if (inputRef.current) {
       inputRef.current.value = '';
     }
@@ -157,21 +172,20 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
     }
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function submitCapture({ force = false } = {}) {
     if (isSubmitting) return;
-
     if (captureMode === 'file' && !selectedFile) return;
     if (captureMode === 'note' && !noteContent.trim()) return;
 
     setIsSubmitting(true);
     setErrorMessage('');
+    setDuplicateConflict(null);
     setSuccessRecord(null);
 
     try {
       let created;
       if (captureMode === 'file') {
-        created = await ingestDocument(selectedFile, note);
+        created = await ingestFile(selectedFile, note, { force });
         setSelectedFile(null);
         setIsClipboardPaste(false);
         setPreviewUrl('');
@@ -180,11 +194,10 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
           inputRef.current.value = '';
         }
       } else {
-        created = await ingestQuickNote({
-          title: noteTitle,
-          content: noteContent,
-          note,
-        });
+        created = await ingestQuickNote(
+          { title: noteTitle, content: noteContent, note },
+          { force }
+        );
         setNoteTitle('');
         setNoteContent('');
         setNote('');
@@ -196,15 +209,27 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
         onCloseModal();
       }
     } catch (err) {
-      setErrorMessage(
-        err?.message ||
-          (captureMode === 'file'
-            ? 'Unable to ingest this file. Check file format and content.'
-            : 'Unable to save note. Check content and try again.')
-      );
+      if (err?.status === 409 && err?.duplicateOf) {
+        setDuplicateConflict({
+          record: err.duplicateOf,
+          mode: captureMode,
+        });
+      } else {
+        setErrorMessage(
+          err?.message ||
+            (captureMode === 'file'
+              ? 'Unable to ingest this file. Check file format and content.'
+              : 'Unable to save note. Check content and try again.')
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    submitCapture({ force: false });
   }
 
   const fileKind = selectedFile ? detectKind(selectedFile) : null;
@@ -283,7 +308,6 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {captureMode === 'file' ? (
           <>
-            {/* Dropzone / Selected File Preview */}
             {!selectedFile ? (
               <label
                 htmlFor={fileInputId}
@@ -379,7 +403,6 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
           </>
         ) : (
           <div className="space-y-3">
-            {/* Optional Quick Note Title */}
             <div>
               <label
                 htmlFor={noteTitleId}
@@ -394,14 +417,16 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
                 id={noteTitleId}
                 type="text"
                 value={noteTitle}
-                onChange={(e) => setNoteTitle(e.target.value)}
+                onChange={(e) => {
+                  setNoteTitle(e.target.value);
+                  setDuplicateConflict(null);
+                }}
                 disabled={isSubmitting}
                 placeholder="e.g. Postgres pool tuning, ChromaDB guide..."
                 className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
               />
             </div>
 
-            {/* Required Content / URL */}
             <div>
               <label
                 htmlFor={noteContentId}
@@ -416,7 +441,10 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
                 id={noteContentId}
                 rows={4}
                 value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
+                onChange={(e) => {
+                  setNoteContent(e.target.value);
+                  setDuplicateConflict(null);
+                }}
                 disabled={isSubmitting}
                 placeholder="Paste a URL, terminal command, snippet, or quick note..."
                 className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
@@ -447,6 +475,51 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
           />
         </div>
 
+        {/* Duplicate Conflict Notice (409) */}
+        {duplicateConflict?.record && (
+          <div
+            role="status"
+            className="space-y-2.5 border border-[#D8B98B] bg-[#FDF7EC] p-3 text-xs text-[#4D3818]"
+          >
+            <div className="flex items-start gap-2">
+              <CopyCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#B84323]" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-[#181715]">
+                  Already in vault (exact SHA-256 match)
+                </p>
+                <p
+                  className="mt-0.5 truncate font-mono text-[11px] text-[#57534B]"
+                  title={duplicateConflict.record.filename}
+                >
+                  {duplicateConflict.record.filename} ·{' '}
+                  {formatTimestamp(duplicateConflict.record.created_at)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onInspectItem && (
+                <button
+                  type="button"
+                  onClick={() => onInspectItem(duplicateConflict.record)}
+                  className="inline-flex h-7 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-[11px] font-medium text-[#181715] transition-colors hover:border-[#181715]"
+                >
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  Inspect existing
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => submitCapture({ force: true })}
+                className="inline-flex h-7 items-center border border-[#B84323] bg-[#B84323] px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-[#9D361A] disabled:opacity-60"
+              >
+                Save anyway
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Inline Error Feedback */}
         {errorMessage && (
           <div
@@ -459,7 +532,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
         )}
 
         {/* Success Feedback */}
-        {successRecord && !errorMessage && (
+        {successRecord && !errorMessage && !duplicateConflict && (
           <div
             role="status"
             className="flex items-start gap-2 border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs leading-relaxed text-[#1F563E]"

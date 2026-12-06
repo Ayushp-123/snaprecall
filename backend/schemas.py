@@ -21,6 +21,7 @@ class QuickNoteIngestRequest(BaseModel):
     title: str | None = ""
     content: str
     note: str | None = None
+    allow_duplicate: bool = False
 
 
 class DocumentRecord(BaseModel):
@@ -34,6 +35,7 @@ class DocumentRecord(BaseModel):
     note: str = ""
     preview: str = ""
     full_text: str = ""
+    sha256: str = ""
     created_at: str
 
 
@@ -81,5 +83,6 @@ def record_from_metadata(doc_id: str, metadata: dict[str, Any]) -> DocumentRecor
         note=str(metadata.get("note", "")),
         preview=str(metadata.get("preview", "")),
         full_text=str(metadata.get("full_text", "")),
+        sha256=str(metadata.get("sha256", "")),
         created_at=str(metadata.get("created_at", "")),
     )

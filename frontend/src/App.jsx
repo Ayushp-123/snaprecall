@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HardDrive, Layers } from 'lucide-react';
+import { HardDrive } from 'lucide-react';
 import { fetchHealth, fetchItems, searchItems } from './api';
 import DetailInspector from './components/DetailInspector';
 import IngestPanel from './components/IngestPanel';
 import SearchHeader from './components/SearchHeader';
 import VaultList from './components/VaultList';
-
-const TYPE_FILTERS = [
-  { id: 'all', label: 'All items' },
-  { id: 'image', label: 'Screenshots' },
-  { id: 'pdf', label: 'PDFs' },
-  { id: 'note', label: 'Notes' },
-];
 
 export default function App() {
   const [health, setHealth] = useState(null);
@@ -204,41 +197,10 @@ export default function App() {
       <main className="mx-auto grid max-w-[1400px] grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[350px_1fr] lg:px-8">
         {/* Left Rail: Capture Desk & Local Index Controls */}
         <aside className="hidden lg:sticky lg:top-20 lg:block space-y-4">
-          <IngestPanel onIngested={handleIngested} />
-
-          {/* Type Filter Card */}
-          <div className="border border-[#DFD9CD] bg-[#FFFFFF] p-4">
-            <div className="mb-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
-              <Layers className="h-3.5 w-3.5" />
-              <span>Filter by format</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {TYPE_FILTERS.map((filter) => {
-                const active = typeFilter === filter.id;
-                return (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    onClick={() => setTypeFilter(filter.id)}
-                    className={`flex items-center justify-between border px-2.5 py-2 text-xs transition-colors ${
-                      active
-                        ? 'border-[#181715] bg-[#181715] font-medium text-[#F6F4EE]'
-                        : 'border-[#DFD9CD] bg-[#FAF9F5] text-[#57534B] hover:border-[#9B9385] hover:text-[#181715]'
-                    }`}
-                  >
-                    <span>{filter.label}</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        active ? 'text-[#DFD9CD]' : 'text-[#878176]'
-                      }`}
-                    >
-                      {typeCounts[filter.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <IngestPanel
+            onIngested={handleIngested}
+            onInspectItem={setSelectedItem}
+          />
 
           {/* Local-First Privacy Ledger */}
           <div className="border border-[#DFD9CD] bg-[#EFECE4]/70 px-4 py-3 text-xs text-[#57534B]">
@@ -254,34 +216,12 @@ export default function App() {
 
         {/* Main Workspace Stream */}
         <section className="min-w-0">
-          {/* Compact Format Filter Strip on Mobile/Tablet */}
-          <div className="mb-4 flex flex-wrap gap-1.5 lg:hidden">
-            {TYPE_FILTERS.map((filter) => {
-              const active = typeFilter === filter.id;
-              return (
-                <button
-                  key={filter.id}
-                  type="button"
-                  onClick={() => setTypeFilter(filter.id)}
-                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs ${
-                    active
-                      ? 'border-[#181715] bg-[#181715] font-medium text-[#F6F4EE]'
-                      : 'border-[#DFD9CD] bg-[#FFFFFF] text-[#57534B]'
-                  }`}
-                >
-                  <span>{filter.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums opacity-80">
-                    {typeCounts[filter.id]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
           <VaultList
             items={displayedItems}
             totalVaultCount={vaultItems.length}
+            typeCounts={typeCounts}
             activeTypeFilter={typeFilter}
+            onChangeTypeFilter={setTypeFilter}
             onResetTypeFilter={() => setTypeFilter('all')}
             isSearchActive={isSearchActive}
             activeQuery={activeQuery}
@@ -312,6 +252,10 @@ export default function App() {
             <IngestPanel
               isModal
               onIngested={handleIngested}
+              onInspectItem={(record) => {
+                setMobileIngestOpen(false);
+                setSelectedItem(record);
+              }}
               onCloseModal={() => setMobileIngestOpen(false)}
             />
           </div>

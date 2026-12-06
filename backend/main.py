@@ -3,8 +3,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from config import Settings
@@ -24,7 +25,31 @@ from schemas import (
     QuickNoteIngestRequest,
     SearchResponse,
 )
-from store import EmbeddingService, SnapRecallStore
+from store import (
+    DuplicateDocumentError,
+    EmbeddingService,
+    SnapRecallStore,
+    compute_sha256,
+)
+
+
+def _query_bool_flag(request: Request, name: str) -> bool:
+    return request.query_params.get(name, "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def _duplicate_conflict_response(existing: DocumentRecord) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "detail": "Duplicate item already exists in vault.",
+            "duplicate_of": existing.model_dump(),
+        },
+    )
 
 
 def create_app(
@@ -96,9 +121,11 @@ def create_app(
         status_code=status.HTTP_201_CREATED,
     )
     async def ingest_document(
+        request: Request,
         file: UploadFile = File(...),
         note: str = Form(""),
-    ) -> DocumentRecord:
+        allow_duplicate: bool = Form(False),
+    ) -> DocumentRecord | JSONResponse:
         try:
             display_filename, stored_filename, extension = sanitize_filename(
                 file.filename
@@ -120,6 +147,15 @@ def create_app(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"File exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
             )
+
+        effective_allow = bool(
+            allow_duplicate or _query_bool_flag(request, "allow_duplicate")
+        )
+        digest = compute_sha256(raw_bytes)
+        if not effective_allow:
+            existing = store.find_by_sha256(digest)
+            if existing is not None:
+                return _duplicate_conflict_response(existing)
 
         try:
             extracted_text = extract_document_text(
@@ -143,21 +179,29 @@ def create_app(
                 ),
             )
 
-        return store.ingest(
-            raw_bytes=raw_bytes,
-            display_filename=display_filename,
-            stored_filename=stored_filename,
-            file_type=file_type,
-            full_text=extracted_text,
-            note=clean_note,
-        )
+        try:
+            return store.ingest(
+                raw_bytes=raw_bytes,
+                display_filename=display_filename,
+                stored_filename=stored_filename,
+                file_type=file_type,
+                full_text=extracted_text,
+                note=clean_note,
+                sha256=digest,
+                allow_duplicate=effective_allow,
+            )
+        except DuplicateDocumentError as exc:
+            return _duplicate_conflict_response(exc.existing)
 
     @application.post(
         "/api/ingest/note",
         response_model=DocumentRecord,
         status_code=status.HTTP_201_CREATED,
     )
-    def ingest_quick_note(payload: QuickNoteIngestRequest) -> DocumentRecord:
+    def ingest_quick_note(
+        payload: QuickNoteIngestRequest,
+        request: Request,
+    ) -> DocumentRecord | JSONResponse:
         clean_content = (
             payload.content.replace("\r\n", "\n").replace("\r", "\n").strip()
         )
@@ -182,17 +226,31 @@ def create_app(
                 detail=f"Note exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
             )
 
+        effective_allow = bool(
+            payload.allow_duplicate or _query_bool_flag(request, "allow_duplicate")
+        )
+        digest = compute_sha256(raw_bytes)
+        if not effective_allow:
+            existing = store.find_by_sha256(digest)
+            if existing is not None:
+                return _duplicate_conflict_response(existing)
+
         candidate_name = derive_note_filename(clean_title, clean_content)
         display_filename, stored_filename, _ = sanitize_filename(candidate_name)
 
-        return store.ingest(
-            raw_bytes=raw_bytes,
-            display_filename=display_filename,
-            stored_filename=stored_filename,
-            file_type="note",
-            full_text=markdown_body,
-            note=clean_note,
-        )
+        try:
+            return store.ingest(
+                raw_bytes=raw_bytes,
+                display_filename=display_filename,
+                stored_filename=stored_filename,
+                file_type="note",
+                full_text=markdown_body,
+                note=clean_note,
+                sha256=digest,
+                allow_duplicate=effective_allow,
+            )
+        except DuplicateDocumentError as exc:
+            return _duplicate_conflict_response(exc.existing)
 
     @application.get("/api/search", response_model=SearchResponse)
     def search_documents(

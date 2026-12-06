@@ -31,7 +31,8 @@ snaprecall/
     ├── package.json           # Vite, React, Tailwind CSS, lucide-react
     ├── vite.config.js         # Dev server (127.0.0.1:5173) & /api, /files proxy
     ├── tests/
-    │   └── format.test.mjs    # Node built-in unit tests for highlighting & formatters
+    │   ├── format.test.mjs    # Node built-in unit tests for highlighting & formatters
+    │   └── api.test.mjs       # Node unit tests for API 409 duplicate & force-ingest handling
     └── src/
         ├── App.jsx            # Asymmetric two-zone workspace & state orchestration
         ├── api.js             # REST client helpers
@@ -40,7 +41,7 @@ snaprecall/
 ```
 
 ### Hybrid Retrieval Flow
-1. **Ingest:** Files are validated by extension and decoded locally. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through `pypdf`. Text/Markdown files are decoded as UTF-8.
+1. **Ingest & Deduplication:** Files and quick notes are hashed with SHA-256 (`sha256` stored in ChromaDB metadata). Exact duplicates return `409 Conflict` with `duplicate_of` unless `allow_duplicate=true` is explicitly provided. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through `pypdf`. Text/Markdown files and quick notes are decoded/saved as UTF-8.
 2. **Index:** Validated files are saved to `backend/uploads/` with safe collision-free ASCII filenames. User note + extracted text are embedded using `sentence-transformers/all-MiniLM-L6-v2` and stored in `backend/chroma_db/` with `hnsw:space: "cosine"`.
 3. **Search:** `GET /api/search` queries ChromaDB for semantic nearest neighbors, normalizes cosine similarity to `[0, 1]`, applies a deterministic keyword-match boost when query terms appear in the document text, filename, or user note, and extracts a contextual snippet around matched terms.
 
@@ -79,9 +80,9 @@ npm run dev
 
 Open `http://127.0.0.1:5173/` in your browser (Vite proxies `/api` and `/files` to `http://127.0.0.1:8000`).
 
-To run frontend utility tests and production build:
+To run frontend unit tests and production build:
 ```powershell
-node --test tests/format.test.mjs
+node --test tests/*.test.mjs
 npm run build
 ```
 
@@ -92,8 +93,8 @@ npm run build
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Returns backend status, indexed ChromaDB item count, and embedding/OCR model readiness. |
-| `POST` | `/api/ingest` | Multipart form upload (`file` + optional `note`). Extracts text, embeds, stores in `uploads/` and `chroma_db/`, and returns the created record. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
-| `POST` | `/api/ingest/note` | JSON quick note or URL capture (`{ title, content, note }`). Validates non-empty `content` (`400`), saves a `.md` file in `uploads/`, indexes in ChromaDB, and returns `201 Created`. |
+| `POST` | `/api/ingest` | Multipart form upload (`file`, optional `note`, optional `allow_duplicate`). Computes SHA-256 (`409` with `duplicate_of` if already indexed), extracts text, embeds, stores in `uploads/` and `chroma_db/`, and returns `201 Created`. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
+| `POST` | `/api/ingest/note` | JSON quick note or URL capture (`{ title, content, note, allow_duplicate }`). Validates non-empty `content` (`400`), checks SHA-256 (`409` with `duplicate_of` unless `allow_duplicate` is true), saves a `.md` file in `uploads/`, indexes in ChromaDB, and returns `201 Created`. |
 | `GET` | `/api/search?q=...&limit=6` | Runs semantic vector search + deterministic keyword boost. Returns ranked matches with `score`, `semantic_score`, `keyword_boost`, `matched_terms`, relevant `snippet`, and `file_url`. |
 | `GET` | `/api/items` | Lists all indexed documents in reverse chronological order (`created_at` descending). |
 | `DELETE` | `/api/items/{doc_id}` | Deletes a record from ChromaDB and removes its stored file from `uploads/` if no other record references it. |

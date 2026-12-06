@@ -1,24 +1,38 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
-async function parseErrorMessage(response, fallback) {
+async function buildApiError(response, fallback) {
+  let message = fallback;
+  let duplicateOf = null;
+
   try {
     const data = await response.json();
+    if (data?.duplicate_of && typeof data.duplicate_of === 'object') {
+      duplicateOf = data.duplicate_of;
+    }
     if (typeof data?.detail === 'string' && data.detail.trim()) {
-      return data.detail;
-    }
-    if (Array.isArray(data?.detail) && data.detail.length > 0) {
-      return data.detail.map((d) => d.msg || String(d)).join('; ');
+      message = data.detail;
+    } else if (Array.isArray(data?.detail) && data.detail.length > 0) {
+      message = data.detail.map((d) => d.msg || String(d)).join('; ');
     }
   } catch {
-    // Fall back to plain text if response is not JSON.
+    try {
+      const text = await response.text();
+      if (text.trim()) message = text;
+    } catch {
+      // Ignore secondary read failure.
+    }
   }
-  try {
-    const text = await response.text();
-    if (text.trim()) return text;
-  } catch {
-    // Ignore read error.
+
+  const error = new Error(message);
+  error.status = response.status;
+  if (duplicateOf) {
+    error.duplicateOf = duplicateOf;
   }
-  return fallback;
+  return error;
+}
+
+function normalizeOptions(options) {
+  return typeof options === 'boolean' ? { force: options } : options || {};
 }
 
 export function resolveFileUrl(fileUrl) {
@@ -30,7 +44,7 @@ export function resolveFileUrl(fileUrl) {
 export async function fetchHealth({ signal } = {}) {
   const res = await fetch(`${API_BASE}/api/health`, { signal });
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Failed to check backend health.'));
+    throw await buildApiError(res, 'Failed to check backend health.');
   }
   return res.json();
 }
@@ -38,7 +52,7 @@ export async function fetchHealth({ signal } = {}) {
 export async function fetchItems({ signal } = {}) {
   const res = await fetch(`${API_BASE}/api/items`, { signal });
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Failed to load vault items.'));
+    throw await buildApiError(res, 'Failed to load vault items.');
   }
   return res.json();
 }
@@ -50,15 +64,19 @@ export async function searchItems(query, limit = 6, { signal } = {}) {
   });
   const res = await fetch(`${API_BASE}/api/search?${params.toString()}`, { signal });
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Search request failed.'));
+    throw await buildApiError(res, 'Search request failed.');
   }
   return res.json();
 }
 
-export async function ingestDocument(file, note = '', { signal } = {}) {
+export async function ingestFile(file, note = '', options = {}) {
+  const { signal, force = false } = normalizeOptions(options);
   const formData = new FormData();
   formData.append('file', file);
   formData.append('note', note);
+  if (force) {
+    formData.append('allow_duplicate', 'true');
+  }
 
   const res = await fetch(`${API_BASE}/api/ingest`, {
     method: 'POST',
@@ -66,17 +84,20 @@ export async function ingestDocument(file, note = '', { signal } = {}) {
     signal,
   });
   if (!res.ok) {
-    throw new Error(
-      await parseErrorMessage(res, 'Could not ingest file into local vault.')
-    );
+    throw await buildApiError(res, 'Could not ingest file into local vault.');
   }
   return res.json();
 }
 
+export const ingestDocument = ingestFile;
+
 export async function ingestQuickNote(
-  { title = '', content = '', note = '' },
-  { signal } = {}
+  { title = '', content = '', note = '', force: payloadForce = false },
+  options = {}
 ) {
+  const { signal, force: optionForce = false } = normalizeOptions(options);
+  const allowDuplicate = Boolean(payloadForce || optionForce);
+
   const res = await fetch(`${API_BASE}/api/ingest/note`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -84,13 +105,12 @@ export async function ingestQuickNote(
       title,
       content,
       note,
+      allow_duplicate: allowDuplicate,
     }),
     signal,
   });
   if (!res.ok) {
-    throw new Error(
-      await parseErrorMessage(res, 'Could not save quick note into local vault.')
-    );
+    throw await buildApiError(res, 'Could not save quick note into local vault.');
   }
   return res.json();
 }
@@ -100,7 +120,7 @@ export async function deleteItem(docId) {
     method: 'DELETE',
   });
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Failed to delete document.'));
+    throw await buildApiError(res, 'Failed to delete document.');
   }
   return res.json();
 }

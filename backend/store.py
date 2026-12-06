@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from datetime import datetime, timezone
@@ -125,6 +126,19 @@ def _extract_relevant_snippet(
     return snippet
 
 
+def compute_sha256(raw_bytes: bytes) -> str:
+    """Compute a lowercase hexadecimal SHA-256 digest for exact-duplicate detection."""
+    return hashlib.sha256(raw_bytes).hexdigest()
+
+
+class DuplicateDocumentError(Exception):
+    """Raised when an incoming file or note matches an already indexed SHA-256 digest."""
+
+    def __init__(self, existing: DocumentRecord) -> None:
+        self.existing = existing
+        super().__init__("Duplicate item already exists in vault.")
+
+
 class SnapRecallStore:
     """Manages persistent file storage, ChromaDB cosine vector indexing, and hybrid search."""
 
@@ -151,6 +165,25 @@ class SnapRecallStore:
         """Return total number of indexed items in ChromaDB."""
         return int(self._collection.count())
 
+    def find_by_sha256(self, sha256: str) -> DocumentRecord | None:
+        """Return the newest indexed record matching a SHA-256 digest, if present."""
+        if not sha256 or self.count() == 0:
+            return None
+        found = self._collection.get(
+            where={"sha256": sha256},
+            include=["metadatas"],
+        )
+        ids = found.get("ids") or []
+        metadatas = found.get("metadatas") or []
+        if not ids:
+            return None
+        matches = [
+            record_from_metadata(doc_id, meta or {})
+            for doc_id, meta in zip(ids, metadatas)
+        ]
+        matches.sort(key=lambda item: item.created_at, reverse=True)
+        return matches[0]
+
     @staticmethod
     def build_embedding_text(full_text: str, note: str) -> str:
         """Combine user context note and extracted text into the indexed document payload."""
@@ -170,8 +203,16 @@ class SnapRecallStore:
         file_type: str,
         full_text: str,
         note: str,
+        sha256: str | None = None,
+        allow_duplicate: bool = False,
     ) -> DocumentRecord:
         """Save source file to uploads/, embed document text, and persist metadata in ChromaDB."""
+        digest = sha256 or compute_sha256(raw_bytes)
+        if not allow_duplicate:
+            existing = self.find_by_sha256(digest)
+            if existing is not None:
+                raise DuplicateDocumentError(existing)
+
         doc_id = uuid.uuid4().hex
         created_at = datetime.now(timezone.utc).isoformat()
         clean_note = note.strip()
@@ -195,6 +236,7 @@ class SnapRecallStore:
                 "note": clean_note,
                 "preview": preview,
                 "full_text": clean_text,
+                "sha256": digest,
                 "created_at": created_at,
             }
             self._collection.add(

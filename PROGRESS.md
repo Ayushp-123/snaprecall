@@ -24,11 +24,16 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 
 ## Polish Plan — Step 1: Clipboard Screenshot Paste & Quick Note / Link Capture
 - [x] Add `POST /api/ingest/note` (`QuickNoteIngestRequest`) saving `.md` source files in `backend/uploads/`, indexing into ChromaDB, and returning `201 Created` (`400 Bad Request` on empty content).
-- [x] Add `derive_note_filename()` in `backend/extractors.py` (handles trailing-slash URLs and path punctuation safely before `.md` sanitization).
-- [x] Add two-mode capture switcher (**File / Screenshot** and **Quick Note / Link**) in `frontend/src/components/IngestPanel.jsx`.
-- [x] Add `window` `paste` listener (`Ctrl+V`) in **File / Screenshot** mode (inactive inside editable inputs/textareas) generating timestamped image files (`clipboard-YYYY-MM-DD-HHmm.png`) with preview badge.
-- [x] Wire **Quick Note / Link** form to `ingestQuickNote()` in `frontend/src/api.js`.
-- [x] Verified `pytest -v tests/test_api.py` (`6 passed in 23.90s`), `node --test tests/format.test.mjs` (`5 passed, 0 failed`), and `npm run build` (`built in 4.22s`).
+- [x] Add `derive_note_filename()` in `backend/extractors.py` and two-mode capture switcher (`File / Screenshot` with `Ctrl+V` clipboard paste + `Quick Note / Link`) in `frontend/src/components/IngestPanel.jsx`.
+- [x] Committed as `feat: add clipboard screenshot paste and quick note capture`.
+
+## Polish Plan — Step 2: Vault Type Filter Pills & SHA-256 Duplicate Detection
+- [x] Compute SHA-256 hex digest (`compute_sha256`) on incoming file bytes (`POST /api/ingest`) and quick-note bytes (`POST /api/ingest/note`), persisting `sha256` in ChromaDB metadata (defaulting `""` for legacy records).
+- [x] Return HTTP `409 Conflict` with `{ "detail": "Duplicate item already exists in vault.", "duplicate_of": <existing_record> }` when an exact match exists and `allow_duplicate` is false (supporting both form/JSON body and query parameter override).
+- [x] Surface `err.duplicateOf` in `frontend/src/api.js` and add `force` override on `ingestFile` (aliased as `ingestDocument`) and `ingestQuickNote`.
+- [x] Display inline `409` duplicate notice in `frontend/src/components/IngestPanel.jsx` with `Inspect existing` (opens `DetailInspector`) and `Save anyway` actions.
+- [x] Consolidate compact category filter pills (`All`, `Images`, `PDFs`, `Notes`) with per-type counts inside `frontend/src/components/VaultList.jsx` directly above the vault/search stream, preserving search score order when filtering search results.
+- [x] Verified `pytest -v tests/test_api.py` (`7 passed in 16.69s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`7 passed, 0 failed`), and `npm run build` (`built in 3.66s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

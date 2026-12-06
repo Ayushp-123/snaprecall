@@ -328,6 +328,7 @@ def test_shared_stored_file_only_unlinked_when_unreferenced(tmp_path: Path):
             file_type="note",
             full_text="shared markdown content",
             note="second ref",
+            allow_duplicate=True,
         )
         shared_path = settings.uploads_dir / "shared_ref.md"
         assert shared_path.exists()
@@ -403,6 +404,75 @@ def test_ingest_quick_note_endpoint(isolated_client):
     del_res = client.delete(f"/api/items/{created['id']}")
     assert del_res.status_code == 200
     assert del_res.json()["file_removed"] is True
+
+
+def test_duplicate_sha256_detection_and_force_reingest(isolated_client):
+    """Verify exact SHA-256 duplicate detection returns 409 with duplicate_of unless forced."""
+    client, _ = isolated_client
+
+    # 1. File upload duplicate detection + allow_duplicate form override
+    png_bytes = make_text_png(["Duplicate receipt screenshot"])
+    first_file = client.post(
+        "/api/ingest",
+        files={"file": ("receipt_a.png", png_bytes, "image/png")},
+        data={"note": "Original receipt"},
+    )
+    assert first_file.status_code == 201
+    first_doc = first_file.json()
+    assert len(first_doc["sha256"]) == 64
+
+    dup_file = client.post(
+        "/api/ingest",
+        files={"file": ("receipt_copy.png", png_bytes, "image/png")},
+        data={"note": "Renamed duplicate"},
+    )
+    assert dup_file.status_code == 409
+    dup_payload = dup_file.json()
+    assert dup_payload["detail"] == "Duplicate item already exists in vault."
+    assert dup_payload["duplicate_of"]["id"] == first_doc["id"]
+    assert dup_payload["duplicate_of"]["filename"] == "receipt_a.png"
+
+    forced_file = client.post(
+        "/api/ingest",
+        files={"file": ("receipt_copy.png", png_bytes, "image/png")},
+        data={"note": "Intentional second copy", "allow_duplicate": "true"},
+    )
+    assert forced_file.status_code == 201
+    assert forced_file.json()["id"] != first_doc["id"]
+    assert forced_file.json()["sha256"] == first_doc["sha256"]
+
+    # 2. Quick note duplicate detection + allow_duplicate JSON flag + query param fallback
+    first_note = client.post(
+        "/api/ingest/note",
+        json={"title": "Runbook", "content": "Restart worker queue", "note": "ops"},
+    )
+    assert first_note.status_code == 201
+    first_note_doc = first_note.json()
+    assert len(first_note_doc["sha256"]) == 64
+
+    dup_note = client.post(
+        "/api/ingest/note",
+        json={"title": "Runbook", "content": "Restart worker queue", "note": "ops"},
+    )
+    assert dup_note.status_code == 409
+    assert dup_note.json()["duplicate_of"]["id"] == first_note_doc["id"]
+
+    forced_note = client.post(
+        "/api/ingest/note",
+        json={
+            "title": "Runbook",
+            "content": "Restart worker queue",
+            "note": "ops",
+            "allow_duplicate": True,
+        },
+    )
+    assert forced_note.status_code == 201
+
+    forced_query_note = client.post(
+        "/api/ingest/note?allow_duplicate=true",
+        json={"title": "Runbook", "content": "Restart worker queue", "note": "ops"},
+    )
+    assert forced_query_note.status_code == 201
 
 
 def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):
