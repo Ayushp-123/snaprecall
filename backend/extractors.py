@@ -56,6 +56,34 @@ def sanitize_filename(raw_filename: str | None) -> tuple[str, str, str]:
     return display_filename, stored_filename, extension
 
 
+def derive_note_filename(title: str | None, content: str) -> str:
+    """Derive a clean .md display filename from an optional title, first line, or timestamp."""
+    clean_title = (title or "").strip()
+    if clean_title:
+        base = clean_title
+    else:
+        first_line = ""
+        for line in content.splitlines():
+            stripped = line.strip().lstrip("#").strip()
+            if stripped:
+                first_line = stripped
+                break
+        if first_line.lower().startswith(("http://", "https://")):
+            first_line = re.sub(r"^https?://", "", first_line, flags=re.IGNORECASE)
+        base = first_line[:48].strip() if first_line else ""
+
+    # Replace path/URL punctuation so sanitize_filename never splits on '/' or sees a leading dot.
+    base = re.sub(r'[\\/:*?"<>|#&=]+', "-", base)
+    base = re.sub(r"-{2,}", "-", base).strip(" .-_")
+
+    if not base:
+        base = f"note_{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M')}"
+
+    if Path(base).suffix.lower() not in ALLOWED_TEXT_EXTENSIONS:
+        base = f"{base}.md"
+    return base
+
+
 def classify_file_type(extension: str) -> str:
     """Map a normalized file extension to 'image', 'pdf', or 'note'."""
     ext = extension.lower()

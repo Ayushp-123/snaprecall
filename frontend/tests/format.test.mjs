@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildClipboardImageFilename,
   deriveHighlightTerms,
   formatBytes,
   getExtensionLabel,
@@ -46,4 +47,20 @@ test('splitHighlightedSegments safely splits matched terms without HTML injectio
     { text: 'PostgreSQL', matched: true },
     { text: ' port', matched: false },
   ]);
+});
+
+test('buildClipboardImageFilename formats timestamped filenames by mime type', () => {
+  const sampleDate = new Date(2026, 11, 6, 11, 30);
+  assert.equal(
+    buildClipboardImageFilename('image/png', sampleDate),
+    'clipboard-2026-12-06-1130.png'
+  );
+  assert.equal(
+    buildClipboardImageFilename('image/jpeg', sampleDate),
+    'clipboard-2026-12-06-1130.jpg'
+  );
+  assert.equal(
+    buildClipboardImageFilename('image/webp', sampleDate),
+    'clipboard-2026-12-06-1130.webp'
+  );
 });

@@ -12,6 +12,7 @@ from extractors import (
     OCREngine,
     TextExtractionError,
     classify_file_type,
+    derive_note_filename,
     extract_document_text,
     sanitize_filename,
 )
@@ -20,6 +21,7 @@ from schemas import (
     DocumentRecord,
     HealthResponse,
     ItemsResponse,
+    QuickNoteIngestRequest,
     SearchResponse,
 )
 from store import EmbeddingService, SnapRecallStore
@@ -147,6 +149,48 @@ def create_app(
             stored_filename=stored_filename,
             file_type=file_type,
             full_text=extracted_text,
+            note=clean_note,
+        )
+
+    @application.post(
+        "/api/ingest/note",
+        response_model=DocumentRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def ingest_quick_note(payload: QuickNoteIngestRequest) -> DocumentRecord:
+        clean_content = (
+            payload.content.replace("\r\n", "\n").replace("\r", "\n").strip()
+        )
+        if not clean_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Note or link content cannot be empty.",
+            )
+
+        clean_title = (payload.title or "").strip()
+        clean_note = (payload.note or "").strip()
+
+        if clean_title and not clean_content.lower().startswith(f"# {clean_title.lower()}"):
+            markdown_body = f"# {clean_title}\n\n{clean_content}"
+        else:
+            markdown_body = clean_content
+
+        raw_bytes = f"{markdown_body}\n".encode("utf-8")
+        if len(raw_bytes) > cfg.max_file_size_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Note exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
+            )
+
+        candidate_name = derive_note_filename(clean_title, clean_content)
+        display_filename, stored_filename, _ = sanitize_filename(candidate_name)
+
+        return store.ingest(
+            raw_bytes=raw_bytes,
+            display_filename=display_filename,
+            stored_filename=stored_filename,
+            file_type="note",
+            full_text=markdown_body,
             note=clean_note,
         )
 

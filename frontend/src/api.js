@@ -73,6 +73,28 @@ export async function ingestDocument(file, note = '', { signal } = {}) {
   return res.json();
 }
 
+export async function ingestQuickNote(
+  { title = '', content = '', note = '' },
+  { signal } = {}
+) {
+  const res = await fetch(`${API_BASE}/api/ingest/note`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title,
+      content,
+      note,
+    }),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Could not save quick note into local vault.')
+    );
+  }
+  return res.json();
+}
+
 export async function deleteItem(docId) {
   const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(docId)}`, {
     method: 'DELETE',

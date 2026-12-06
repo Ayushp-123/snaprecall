@@ -15,6 +15,14 @@ class HealthResponse(BaseModel):
     ocr_ready: bool
 
 
+class QuickNoteIngestRequest(BaseModel):
+    """JSON payload for capturing a quick note or URL directly as a Markdown record."""
+
+    title: str | None = ""
+    content: str
+    note: str | None = None
+
+
 class DocumentRecord(BaseModel):
     """Indexed knowledge record stored in ChromaDB and local uploads."""
 

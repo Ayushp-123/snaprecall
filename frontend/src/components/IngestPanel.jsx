@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Clipboard,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -9,8 +10,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ingestDocument } from '../api';
-import { formatBytes } from '../utils/format';
+import { ingestDocument, ingestQuickNote } from '../api';
+import { buildClipboardImageFilename, formatBytes } from '../utils/format';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.md';
 
@@ -21,14 +22,33 @@ function detectKind(file) {
   return 'note';
 }
 
+function isEditableTarget(target) {
+  if (!target || !(target instanceof Element)) return false;
+  if (target.isContentEditable) return true;
+  return Boolean(
+    target.closest(
+      'input:not([type="file"]), textarea, select, [contenteditable="true"], [contenteditable=""]'
+    )
+  );
+}
+
 export default function IngestPanel({ onIngested, onCloseModal, isModal = false }) {
   const fileInputId = useId();
+  const noteTitleId = useId();
+  const noteContentId = useId();
   const noteInputId = useId();
   const inputRef = useRef(null);
+  const sectionRef = useRef(null);
 
+  const [captureMode, setCaptureMode] = useState('file'); // 'file' | 'note'
   const [selectedFile, setSelectedFile] = useState(null);
+  const [isClipboardPaste, setIsClipboardPaste] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
+
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteContent, setNoteContent] = useState('');
   const [note, setNote] = useState('');
+
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -44,9 +64,56 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
     return () => URL.revokeObjectURL(objectUrl);
   }, [selectedFile]);
 
-  function handleSelectFile(file) {
+  function handleSelectFile(file, { fromClipboard = false } = {}) {
     if (!file) return;
     setSelectedFile(file);
+    setIsClipboardPaste(fromClipboard);
+    setErrorMessage('');
+    setSuccessRecord(null);
+  }
+
+  useEffect(() => {
+    if (captureMode !== 'file') return undefined;
+
+    function handleWindowPaste(event) {
+      if (!sectionRef.current || sectionRef.current.getClientRects().length === 0) {
+        return;
+      }
+      const activeEl =
+        event.target instanceof Element ? event.target : document.activeElement;
+      if (isEditableTarget(activeEl)) {
+        return;
+      }
+
+      const items = Array.from(event.clipboardData?.items || []);
+      const imageItem = items.find(
+        (item) => item.kind === 'file' && item.type.startsWith('image/')
+      );
+      const blob =
+        imageItem?.getAsFile() ||
+        Array.from(event.clipboardData?.files || []).find((file) =>
+          file.type.startsWith('image/')
+        );
+
+      if (!blob) return;
+      event.preventDefault();
+
+      const mimeType = blob.type || 'image/png';
+      const pastedFile = new File(
+        [blob],
+        buildClipboardImageFilename(mimeType),
+        { type: mimeType }
+      );
+      handleSelectFile(pastedFile, { fromClipboard: true });
+    }
+
+    window.addEventListener('paste', handleWindowPaste);
+    return () => window.removeEventListener('paste', handleWindowPaste);
+  }, [captureMode]);
+
+  function handleModeSwitch(nextMode) {
+    if (nextMode === captureMode || isSubmitting) return;
+    setCaptureMode(nextMode);
     setErrorMessage('');
     setSuccessRecord(null);
   }
@@ -60,6 +127,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
 
   function clearSelectedFile() {
     setSelectedFile(null);
+    setIsClipboardPaste(false);
     setPreviewUrl('');
     setErrorMessage('');
     if (inputRef.current) {
@@ -91,28 +159,48 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!selectedFile || isSubmitting) return;
+    if (isSubmitting) return;
+
+    if (captureMode === 'file' && !selectedFile) return;
+    if (captureMode === 'note' && !noteContent.trim()) return;
 
     setIsSubmitting(true);
     setErrorMessage('');
     setSuccessRecord(null);
 
     try {
-      const created = await ingestDocument(selectedFile, note);
-      setSuccessRecord(created);
-      setSelectedFile(null);
-      setPreviewUrl('');
-      setNote('');
-      if (inputRef.current) {
-        inputRef.current.value = '';
+      let created;
+      if (captureMode === 'file') {
+        created = await ingestDocument(selectedFile, note);
+        setSelectedFile(null);
+        setIsClipboardPaste(false);
+        setPreviewUrl('');
+        setNote('');
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
+      } else {
+        created = await ingestQuickNote({
+          title: noteTitle,
+          content: noteContent,
+          note,
+        });
+        setNoteTitle('');
+        setNoteContent('');
+        setNote('');
       }
+
+      setSuccessRecord(created);
       onIngested?.(created);
       if (isModal && onCloseModal) {
         onCloseModal();
       }
     } catch (err) {
       setErrorMessage(
-        err?.message || 'Unable to ingest this file. Check file format and content.'
+        err?.message ||
+          (captureMode === 'file'
+            ? 'Unable to ingest this file. Check file format and content.'
+            : 'Unable to save note. Check content and try again.')
       );
     } finally {
       setIsSubmitting(false);
@@ -120,9 +208,13 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
   }
 
   const fileKind = selectedFile ? detectKind(selectedFile) : null;
+  const submitDisabled =
+    isSubmitting ||
+    (captureMode === 'file' ? !selectedFile : !noteContent.trim());
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Capture and index document"
       className={`border border-[#DFD9CD] bg-[#FFFFFF] ${isModal ? 'p-5' : 'p-4'}`}
     >
@@ -132,7 +224,9 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
             01 / Capture to Vault
           </p>
           <h2 className="font-serif text-lg font-medium text-[#181715]">
-            Index Screenshot, PDF, or Note
+            {captureMode === 'file'
+              ? 'Index Screenshot, PDF, or File'
+              : 'Save Quick Note or Link'}
           </h2>
         </div>
         {isModal && onCloseModal && (
@@ -147,83 +241,186 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
         )}
       </div>
 
+      {/* Mode Switcher */}
+      <div
+        role="tablist"
+        aria-label="Capture mode"
+        className="mb-3.5 grid grid-cols-2 border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={captureMode === 'file'}
+          onClick={() => handleModeSwitch('file')}
+          disabled={isSubmitting}
+          className={`flex items-center justify-center gap-1.5 py-1.5 text-xs transition-colors ${
+            captureMode === 'file'
+              ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715]'
+              : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+          }`}
+        >
+          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>File / Screenshot</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={captureMode === 'note'}
+          onClick={() => handleModeSwitch('note')}
+          disabled={isSubmitting}
+          className={`flex items-center justify-center gap-1.5 py-1.5 text-xs transition-colors ${
+            captureMode === 'note'
+              ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715]'
+              : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+          }`}
+        >
+          <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Quick Note / Link</span>
+        </button>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Dropzone / Selected File Preview */}
-        {!selectedFile ? (
-          <label
-            htmlFor={fileInputId}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-6 text-center transition-colors ${
-              isDragging
-                ? 'border-[#B84323] bg-[#FBF1EE]'
-                : 'border-[#C7BFB0] bg-[#FAF9F5] hover:border-[#181715] hover:bg-[#EFECE4]/50'
-            }`}
-          >
-            <Upload
-              className={`mb-2 h-5 w-5 ${
-                isDragging ? 'text-[#B84323]' : 'text-[#57534B]'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="text-sm font-medium text-[#181715]">
-              Drop a file here, or <span className="text-[#B84323] underline underline-offset-2">browse</span>
-            </span>
-            <span className="mt-1 font-mono text-[11px] text-[#878176]">
-              PNG · JPG · WEBP · PDF · TXT · MD
-            </span>
-            <input
-              ref={inputRef}
-              id={fileInputId}
-              type="file"
-              accept={ACCEPTED_EXTENSIONS}
-              onChange={handleFileInputChange}
-              className="sr-only"
-            />
-          </label>
-        ) : (
-          <div className="border border-[#CFC8B9] bg-[#FAF9F5] p-3">
-            <div className="flex items-start gap-3">
-              {fileKind === 'image' && previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt={selectedFile.name}
-                  className="h-14 w-14 shrink-0 border border-[#DFD9CD] bg-[#EFECE4] object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center border border-[#DFD9CD] bg-[#EFECE4] text-[#57534B]">
-                  {fileKind === 'pdf' ? (
-                    <FileText className="h-5 w-5" />
-                  ) : fileKind === 'image' ? (
-                    <ImageIcon className="h-5 w-5" />
-                  ) : (
-                    <StickyNote className="h-5 w-5" />
-                  )}
-                </div>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <p
-                  className="truncate text-sm font-medium text-[#181715]"
-                  title={selectedFile.name}
-                >
-                  {selectedFile.name}
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-[#878176]">
-                  {formatBytes(selectedFile.size)} · ready for local extraction
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={clearSelectedFile}
-                disabled={isSubmitting}
-                aria-label="Remove selected file"
-                className="flex h-6 w-6 shrink-0 items-center justify-center text-[#57534B] hover:text-[#B84323] disabled:opacity-40"
+        {captureMode === 'file' ? (
+          <>
+            {/* Dropzone / Selected File Preview */}
+            {!selectedFile ? (
+              <label
+                htmlFor={fileInputId}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-6 text-center transition-colors ${
+                  isDragging
+                    ? 'border-[#B84323] bg-[#FBF1EE]'
+                    : 'border-[#C7BFB0] bg-[#FAF9F5] hover:border-[#181715] hover:bg-[#EFECE4]/50'
+                }`}
               >
-                <X className="h-4 w-4" />
-              </button>
+                <Upload
+                  className={`mb-2 h-5 w-5 ${
+                    isDragging ? 'text-[#B84323]' : 'text-[#57534B]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-medium text-[#181715]">
+                  Drop a file,{' '}
+                  <span className="text-[#B84323] underline underline-offset-2">
+                    browse
+                  </span>
+                  , or paste screenshot
+                </span>
+                <span className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[11px] text-[#878176]">
+                  <span>PNG · JPG · WEBP · PDF · TXT · MD</span>
+                  <span aria-hidden="true">·</span>
+                  <kbd className="border border-[#DFD9CD] bg-[#FFFFFF] px-1 py-0.5 text-[10px] text-[#57534B]">
+                    Ctrl+V
+                  </kbd>
+                </span>
+                <input
+                  ref={inputRef}
+                  id={fileInputId}
+                  type="file"
+                  accept={ACCEPTED_EXTENSIONS}
+                  onChange={handleFileInputChange}
+                  className="sr-only"
+                />
+              </label>
+            ) : (
+              <div className="border border-[#CFC8B9] bg-[#FAF9F5] p-3">
+                <div className="flex items-start gap-3">
+                  {fileKind === 'image' && previewUrl ? (
+                    <img
+                      src={previewUrl}
+                      alt={selectedFile.name}
+                      className="h-14 w-14 shrink-0 border border-[#DFD9CD] bg-[#EFECE4] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center border border-[#DFD9CD] bg-[#EFECE4] text-[#57534B]">
+                      {fileKind === 'pdf' ? (
+                        <FileText className="h-5 w-5" />
+                      ) : fileKind === 'image' ? (
+                        <ImageIcon className="h-5 w-5" />
+                      ) : (
+                        <StickyNote className="h-5 w-5" />
+                      )}
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className="truncate text-sm font-medium text-[#181715]"
+                      title={selectedFile.name}
+                    >
+                      {selectedFile.name}
+                    </p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#878176]">
+                      <span>{formatBytes(selectedFile.size)}</span>
+                      {isClipboardPaste && (
+                        <span className="inline-flex items-center gap-1 border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 text-[10px] text-[#B84323]">
+                          <Clipboard className="h-2.5 w-2.5" aria-hidden="true" />
+                          Clipboard
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={clearSelectedFile}
+                    disabled={isSubmitting}
+                    aria-label="Remove selected file"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center text-[#57534B] hover:text-[#B84323] disabled:opacity-40"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="space-y-3">
+            {/* Optional Quick Note Title */}
+            <div>
+              <label
+                htmlFor={noteTitleId}
+                className="mb-1 flex items-center justify-between text-xs font-medium text-[#57534B]"
+              >
+                <span>Title (optional)</span>
+                <span className="font-mono text-[10px] text-[#878176]">
+                  auto if blank
+                </span>
+              </label>
+              <input
+                id={noteTitleId}
+                type="text"
+                value={noteTitle}
+                onChange={(e) => setNoteTitle(e.target.value)}
+                disabled={isSubmitting}
+                placeholder="e.g. Postgres pool tuning, ChromaDB guide..."
+                className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
+              />
+            </div>
+
+            {/* Required Content / URL */}
+            <div>
+              <label
+                htmlFor={noteContentId}
+                className="mb-1 flex items-center justify-between text-xs font-medium text-[#57534B]"
+              >
+                <span>Note or URL</span>
+                <span className="font-mono text-[10px] text-[#878176]">
+                  saved as .md
+                </span>
+              </label>
+              <textarea
+                id={noteContentId}
+                rows={4}
+                value={noteContent}
+                onChange={(e) => setNoteContent(e.target.value)}
+                disabled={isSubmitting}
+                placeholder="Paste a URL, terminal command, snippet, or quick note..."
+                className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
+              />
             </div>
           </div>
         )}
@@ -241,7 +438,7 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
           </label>
           <textarea
             id={noteInputId}
-            rows={3}
+            rows={captureMode === 'note' ? 2 : 3}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={isSubmitting}
@@ -277,16 +474,20 @@ export default function IngestPanel({ onIngested, onCloseModal, isModal = false 
         {/* Submit Action */}
         <button
           type="submit"
-          disabled={!selectedFile || isSubmitting}
+          disabled={submitDisabled}
           className="flex h-10 w-full items-center justify-center gap-2 border border-[#B84323] bg-[#B84323] px-4 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:border-[#9D361A] hover:bg-[#9D361A] disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
         >
           {isSubmitting ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Extracting & embedding locally...
+              {captureMode === 'file'
+                ? 'Extracting & embedding locally...'
+                : 'Embedding & saving note...'}
             </>
-          ) : (
+          ) : captureMode === 'file' ? (
             'Index to Vault'
+          ) : (
+            'Save Note to Vault'
           )}
         </button>
       </form>

@@ -93,6 +93,7 @@ npm run build
 | --- | --- | --- |
 | `GET` | `/api/health` | Returns backend status, indexed ChromaDB item count, and embedding/OCR model readiness. |
 | `POST` | `/api/ingest` | Multipart form upload (`file` + optional `note`). Extracts text, embeds, stores in `uploads/` and `chroma_db/`, and returns the created record. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
+| `POST` | `/api/ingest/note` | JSON quick note or URL capture (`{ title, content, note }`). Validates non-empty `content` (`400`), saves a `.md` file in `uploads/`, indexes in ChromaDB, and returns `201 Created`. |
 | `GET` | `/api/search?q=...&limit=6` | Runs semantic vector search + deterministic keyword boost. Returns ranked matches with `score`, `semantic_score`, `keyword_boost`, `matched_terms`, relevant `snippet`, and `file_url`. |
 | `GET` | `/api/items` | Lists all indexed documents in reverse chronological order (`created_at` descending). |
 | `DELETE` | `/api/items/{doc_id}` | Deletes a record from ChromaDB and removes its stored file from `uploads/` if no other record references it. |

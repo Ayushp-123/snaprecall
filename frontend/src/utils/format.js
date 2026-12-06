@@ -68,3 +68,23 @@ export function splitHighlightedSegments(text, terms = []) {
       matched: lowerSet.has(part.toLowerCase()),
     }));
 }
+
+export function buildClipboardImageFilename(
+  mimeType = 'image/png',
+  date = new Date()
+) {
+  const pad = (value) => String(value).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  const mm = pad(date.getMonth() + 1);
+  const dd = pad(date.getDate());
+  const hh = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const lower = String(mimeType || '').toLowerCase();
+  const ext =
+    lower.includes('jpeg') || lower.includes('jpg')
+      ? 'jpg'
+      : lower.includes('webp')
+        ? 'webp'
+        : 'png';
+  return `clipboard-${yyyy}-${mm}-${dd}-${hh}${min}.${ext}`;
+}

@@ -343,6 +343,68 @@ def test_shared_stored_file_only_unlinked_when_unreferenced(tmp_path: Path):
         assert not shared_path.exists()
 
 
+def test_ingest_quick_note_endpoint(isolated_client):
+    """Verify POST /api/ingest/note creates, stores, indexes, searches, and deletes quick notes."""
+    client, settings = isolated_client
+
+    # Blank content -> 400 Bad Request and no upload written
+    empty_res = client.post(
+        "/api/ingest/note",
+        json={"title": "Empty note", "content": "   \n  ", "note": "context"},
+    )
+    assert empty_res.status_code == 400
+    assert list(settings.uploads_dir.iterdir()) == []
+
+    # Valid quick note / URL with explicit title and context note
+    note_res = client.post(
+        "/api/ingest/note",
+        json={
+            "title": "ChromaDB HNSW Docs",
+            "content": "https://docs.trychroma.com/guides\nUse cosine space for normalized embeddings.",
+            "note": "Vector store configuration reference",
+        },
+    )
+    assert note_res.status_code == 201
+    created = note_res.json()
+    assert created["file_type"] == "note"
+    assert created["filename"] == "ChromaDB HNSW Docs.md"
+    assert created["stored_filename"].endswith(".md")
+    assert "cosine space" in created["full_text"]
+    assert created["note"] == "Vector store configuration reference"
+
+    # Stored .md file is served statically under /files
+    file_res = client.get(created["file_url"])
+    assert file_res.status_code == 200
+    assert "https://docs.trychroma.com/guides" in file_res.text
+
+    # Untitled quick note derives clean .md filename from first line
+    untitled_res = client.post(
+        "/api/ingest/note",
+        json={
+            "title": "",
+            "content": "https://fastapi.tiangolo.com/tutorial/request-files/",
+            "note": None,
+        },
+    )
+    assert untitled_res.status_code == 201
+    untitled = untitled_res.json()
+    assert untitled["filename"].endswith(".md")
+    assert untitled["note"] == ""
+
+    # Search finds the quick note by meaning and keyword
+    search_res = client.get("/api/search", params={"q": "cosine vector store", "limit": 6})
+    assert search_res.status_code == 200
+    hits = search_res.json()["results"]
+    assert len(hits) >= 1
+    assert hits[0]["id"] == created["id"]
+    assert "cosine" in hits[0]["matched_terms"]
+
+    # Deleting removes record and .md file from uploads/
+    del_res = client.delete(f"/api/items/{created['id']}")
+    assert del_res.status_code == 200
+    assert del_res.json()["file_removed"] is True
+
+
 def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):
     """Verify actual RapidOCR + SentenceTransformer all-MiniLM-L6-v2 + ChromaDB pipeline."""
     settings = Settings(
