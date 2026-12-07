@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  appendFilesToQueue,
   buildClipboardImageFilename,
   deriveHighlightTerms,
+  detectCaptureKind,
+  formatBatchSummary,
   formatBytes,
   getExtensionLabel,
   getTypeLabel,
@@ -62,5 +65,65 @@ test('buildClipboardImageFilename formats timestamped filenames by mime type', (
   assert.equal(
     buildClipboardImageFilename('image/webp', sampleDate),
     'clipboard-2026-12-06-1130.webp'
+  );
+});
+
+test('appendFilesToQueue appends multi-file batches, avoids non-clipboard duplicates, and keeps clipboard items', () => {
+  let seq = 0;
+  const fakeCreateId = () => `id-${++seq}`;
+  const fakePreview = (file) => `blob:${file.name}`;
+
+  const f1 = new File(['a'], 'screen.png', { type: 'image/png', lastModified: 100 });
+  const f2 = new File(['b'], 'spec.pdf', { type: 'application/pdf', lastModified: 200 });
+  const f3 = new File(['a'], 'screen.png', { type: 'image/png', lastModified: 100 });
+  const clip1 = new File(['c1'], 'clipboard-2026-12-07-1857.png', { type: 'image/png' });
+  const clip2 = new File(['c2'], 'clipboard-2026-12-07-1857.png', { type: 'image/png' });
+
+  assert.equal(detectCaptureKind(f1), 'image');
+  assert.equal(detectCaptureKind(f2), 'pdf');
+
+  let queue = appendFilesToQueue([], [f1, f2], {
+    createId: fakeCreateId,
+    createPreviewUrl: fakePreview,
+  });
+  assert.equal(queue.length, 2);
+  assert.equal(queue[0].previewUrl, 'blob:screen.png');
+  assert.equal(queue[1].previewUrl, '');
+
+  // Re-adding exact same OS file skips duplicate row while appending new files
+  queue = appendFilesToQueue(queue, [f3], {
+    createId: fakeCreateId,
+    createPreviewUrl: fakePreview,
+  });
+  assert.equal(queue.length, 2);
+
+  // Pasting clipboard screenshots appends without wiping existing queue
+  queue = appendFilesToQueue(queue, [clip1], {
+    fromClipboard: true,
+    createId: fakeCreateId,
+    createPreviewUrl: fakePreview,
+  });
+  queue = appendFilesToQueue(queue, [clip2], {
+    fromClipboard: true,
+    createId: fakeCreateId,
+    createPreviewUrl: fakePreview,
+  });
+  assert.equal(queue.length, 4);
+  assert.equal(queue[2].fromClipboard, true);
+  assert.equal(queue[3].fromClipboard, true);
+});
+
+test('formatBatchSummary formats partial, clean, and failed batch outcomes', () => {
+  assert.equal(
+    formatBatchSummary({ total: 3, indexed: 3, duplicates: 0, errors: 0 }),
+    'Indexed 3 of 3 items'
+  );
+  assert.equal(
+    formatBatchSummary({ total: 5, indexed: 4, duplicates: 1, errors: 0 }),
+    'Indexed 4 of 5 items (1 duplicate skipped)'
+  );
+  assert.equal(
+    formatBatchSummary({ total: 5, indexed: 2, duplicates: 2, errors: 1 }),
+    'Indexed 2 of 5 items (2 duplicates skipped, 1 failed)'
   );
 });

@@ -88,3 +88,74 @@ export function buildClipboardImageFilename(
         : 'png';
   return `clipboard-${yyyy}-${mm}-${dd}-${hh}${min}.${ext}`;
 }
+
+export function detectCaptureKind(file) {
+  const name = (file?.name || '').toLowerCase();
+  if (/\.(png|jpe?g|webp)$/.test(name)) return 'image';
+  if (/\.pdf$/.test(name)) return 'pdf';
+  return 'note';
+}
+
+export function appendFilesToQueue(
+  existingQueue = [],
+  incomingFiles = [],
+  {
+    fromClipboard = false,
+    createId = () =>
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    createPreviewUrl = (file) =>
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : '',
+  } = {}
+) {
+  const next = [...existingQueue];
+  for (const file of incomingFiles || []) {
+    if (!file) continue;
+    const isDuplicateEntry =
+      !fromClipboard &&
+      next.some(
+        (entry) =>
+          !entry.fromClipboard &&
+          entry.file?.name === file.name &&
+          entry.file?.size === file.size &&
+          entry.file?.lastModified === file.lastModified
+      );
+    if (isDuplicateEntry) continue;
+
+    const previewUrl =
+      detectCaptureKind(file) === 'image' ? createPreviewUrl(file) : '';
+    next.push({
+      id: createId(),
+      file,
+      fromClipboard,
+      previewUrl,
+      status: 'ready',
+      error: '',
+      duplicateOf: null,
+    });
+  }
+  return next;
+}
+
+export function formatBatchSummary({
+  total = 0,
+  indexed = 0,
+  duplicates = 0,
+  errors = 0,
+} = {}) {
+  const noun = total === 1 ? 'item' : 'items';
+  const details = [];
+  if (duplicates > 0) {
+    details.push(
+      `${duplicates} ${duplicates === 1 ? 'duplicate' : 'duplicates'} skipped`
+    );
+  }
+  if (errors > 0) {
+    details.push(`${errors} failed`);
+  }
+  const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
+  return `Indexed ${indexed} of ${total} ${noun}${suffix}`;
+}

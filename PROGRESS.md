@@ -50,6 +50,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Update `snaprecall/.gitignore` to exclude `frontend/.vercel/` and `.env.local` deploy artifacts.
 - [x] Upgrade `snaprecall/README.md` with a Mermaid system architecture diagram, Visual Walkthrough & Screenshot Guide (`docs/assets/search-results.png`, `ingest-clipboard.png`, `detail-drawer.png`), and Local vs. Hosted deployment table.
 - [x] Verified `pytest -v tests/test_api.py` (`9 passed in 28.64s`), `vercel.json` JSON validity, `node --test tests/format.test.mjs tests/api.test.mjs` (`8 passed, 0 failed`), and `npm run build` (`built in 5.56s`).
+- [x] Committed as `docs: polish README with architecture diagram and add deployment config`.
+
+## Polish Plan — Step 5: Multi-File Selection & Batch Indexing
+- [x] Add `detectCaptureKind()`, `appendFilesToQueue()`, and `formatBatchSummary()` helpers in `frontend/src/utils/format.js` with unit coverage in `frontend/tests/format.test.mjs`.
+- [x] Upgrade `frontend/src/components/IngestPanel.jsx` with `<input type="file" multiple>`, multi-file drag-and-drop, non-destructive `Ctrl+V` clipboard append queuing, per-item removal/clear controls, and `DuplicateConflictBox` helper component.
+- [x] Implement sequential batch indexing (`Index N Items to Vault`) showing live per-row status badges (`Ready`, `Indexing...`, `Indexed`, `Duplicate`, `Error`), inline **Inspect** / **Save anyway** controls on `409` items, and clean removal of succeeded items while keeping unresolved items actionable.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), `npm run build` (`built in 4.44s`), and `pytest -v tests/test_api.py` (`9 passed in 17.17s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
