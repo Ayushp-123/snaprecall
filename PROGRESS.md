@@ -42,6 +42,14 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Create idempotent CLI seed script `snaprecall/backend/scripts/seed_demo.py` (supports running API `POST /api/ingest/note` skipping `409` duplicates, or direct `SnapRecallStore` fallback when offline).
 - [x] Add `snaprecall/LICENSE` (MIT License, Copyright 2026 Ayush Patnayak) and document env templates + seeding in `snaprecall/README.md`.
 - [x] Verified `python scripts/seed_demo.py --help`, `pytest -v tests/test_api.py` (`9 passed in 20.41s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`8 passed, 0 failed`), and `npm run build` (`built in 5.02s`).
+- [x] Committed as `chore: add env examples, demo seed script, and MIT license`.
+
+## Polish Plan — Step 4: GitHub README Polish & Deployment Readiness
+- [x] Create `snaprecall/backend/Dockerfile` (`python:3.12-slim` with `libgomp1`, `libglib2.0-0`, `libgl1`, `uploads/` & `chroma_db/` creation, port `8000`, `uvicorn main:app --host 0.0.0.0 --port 8000`) and `snaprecall/backend/.dockerignore`.
+- [x] Create `snaprecall/frontend/vercel.json` with Vite build and SPA rewrite configuration for hosted frontend deployments using `VITE_API_BASE_URL`.
+- [x] Update `snaprecall/.gitignore` to exclude `frontend/.vercel/` and `.env.local` deploy artifacts.
+- [x] Upgrade `snaprecall/README.md` with a Mermaid system architecture diagram, Visual Walkthrough & Screenshot Guide (`docs/assets/search-results.png`, `ingest-clipboard.png`, `detail-drawer.png`), and Local vs. Hosted deployment table.
+- [x] Verified `pytest -v tests/test_api.py` (`9 passed in 28.64s`), `vercel.json` JSON validity, `node --test tests/format.test.mjs tests/api.test.mjs` (`8 passed, 0 failed`), and `npm run build` (`built in 5.56s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

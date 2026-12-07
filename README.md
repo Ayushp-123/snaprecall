@@ -2,45 +2,94 @@
 
 **Local-first personal knowledge retrieval for screenshots, PDFs, and notes — searchable by meaning and keyword.**
 
-SnapRecall extracts text locally from screenshots (`png`, `jpg`, `jpeg`, `webp`), PDFs (`pdf`), and plain text/Markdown notes (`txt`, `md`), embeds the content with `all-MiniLM-L6-v2`, indexes it in an on-disk `ChromaDB` collection, and serves an editorial retrieval workspace in React.
+SnapRecall extracts text locally from screenshots (`png`, `jpg`, `jpeg`, `webp`), PDFs (`pdf`), and plain text/Markdown notes (`txt`, `md`), embeds the content with `all-MiniLM-L6-v2`, indexes it in an on-disk `ChromaDB` collection, and serves a calm, archival retrieval workspace in React.
 
 ---
 
-## Architecture Overview
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph UI["React + Tailwind Workspace"]
+        SH["SearchHeader (/ focus, Esc clear)"]
+        IP["IngestPanel (Drop, Ctrl+V, Quick Note)"]
+        VL["VaultList (Category Pills & Ranked Snippets)"]
+        DI["DetailInspector (Preview, Copy, Delete)"]
+    end
+
+    subgraph API["FastAPI Service"]
+        H["GET /api/health"]
+        I["POST /api/ingest & /api/ingest/note"]
+        S["GET /api/search"]
+        L["GET /api/items & DELETE /api/items/:id"]
+        F["Static /files"]
+    end
+
+    subgraph Pipeline["Local Extraction & Embedding"]
+        SHA["SHA-256 Deduplication (409 Conflict)"]
+        EXT["RapidOCR + pypdf + UTF-8"]
+        EMB["all-MiniLM-L6-v2 Embeddings"]
+    end
+
+    subgraph Storage["On-Disk Persistence"]
+        UP["backend/uploads/"]
+        DB["backend/chroma_db/ (Cosine HNSW)"]
+    end
+
+    IP --> I
+    SH --> S
+    VL --> L
+    DI --> L
+    DI --> F
+    I --> SHA --> EXT --> EMB
+    EMB --> DB
+    I --> UP
+    S --> EMB
+    S --> DB
+    L --> DB
+    L --> UP
+    F --> UP
+    H --> DB
+```
+
+### Repository Layout
 
 ```text
 snaprecall/
 ├── VISION.md                  # Product vision, privacy boundaries, visual direction
 ├── PROGRESS.md                # Milestone tracking & verified status
-├── README.md                  # Setup & API reference
+├── README.md                  # Setup, architecture, visual guide & deployment docs
 ├── LICENSE                    # MIT License (2026 Ayush Patnayak)
-├── .gitignore                 # Excludes venvs, caches, uploads/, chroma_db/, node_modules/, dist/
+├── .gitignore                 # Excludes venvs, caches, uploads/, chroma_db/, node_modules/, dist/, .vercel/
 ├── backend/
+│   ├── Dockerfile             # Slim Python 3.12 container for hosted Uvicorn deployment
+│   ├── .dockerignore          # Excludes local caches, tests, venvs, and runtime data
 │   ├── .env.example           # Backend host, port, CORS, and OCR threshold defaults
 │   ├── main.py                # FastAPI entrypoint, CORS, /files static mount, routes
 │   ├── config.py              # Env-backed paths, server bind, CORS, OCR/search thresholds
-│   ├── schemas.py             # Pydantic response models
-│   ├── extractors.py          # RapidOCR, pypdf, and UTF-8 extraction + validation
-│   ├── store.py               # ChromaDB PersistentClient, MiniLM embeddings, hybrid ranking
+│   ├── schemas.py             # Pydantic response & request models
+│   ├── extractors.py          # RapidOCR, pypdf, UTF-8 extraction & filename sanitization
+│   ├── store.py               # ChromaDB PersistentClient, MiniLM embeddings, SHA-256 & hybrid ranking
 │   ├── requirements.txt       # Runtime Python dependencies
 │   ├── requirements-dev.txt   # Runtime + pytest/httpx test dependencies
 │   ├── scripts/
 │   │   └── seed_demo.py       # Idempotent demo seed script (API or direct store)
 │   ├── tests/
-│   │   └── test_api.py        # FastAPI, validation, and real OCR/MiniLM/ChromaDB tests
+│   │   └── test_api.py        # FastAPI, SHA-256, seeding, and real OCR/MiniLM/ChromaDB tests
 │   ├── uploads/               # Stored source files served at /files (auto-created, gitignored)
 │   └── chroma_db/             # Persistent ChromaDB cosine HNSW index (auto-created, gitignored)
 └── frontend/
+    ├── vercel.json            # Vercel SPA rewrite & Vite build configuration
     ├── .env.example           # Frontend VITE_API_BASE_URL configuration
     ├── index.html             # Editorial typography & page metadata
     ├── package.json           # Vite, React, Tailwind CSS, lucide-react
     ├── vite.config.js         # Dev server (127.0.0.1:5173) & /api, /files proxy
     ├── tests/
     │   ├── format.test.mjs    # Node built-in unit tests for highlighting & formatters
-    │   └── api.test.mjs       # Node unit tests for API 409 duplicate & force-ingest handling
+    │   └── api.test.mjs       # Node unit tests for API base URL & 409 duplicate handling
     └── src/
         ├── App.jsx            # Asymmetric two-zone workspace & state orchestration
-        ├── api.js             # REST client helpers
+        ├── api.js             # REST client helpers (Vite proxy or VITE_API_BASE_URL)
         ├── utils/format.js    # Highlight segment splitting & metadata formatters
         └── components/        # SearchHeader, IngestPanel, VaultList, DetailInspector, HighlightText
 ```
@@ -49,6 +98,26 @@ snaprecall/
 1. **Ingest & Deduplication:** Files and quick notes are hashed with SHA-256 (`sha256` stored in ChromaDB metadata). Exact duplicates return `409 Conflict` with `duplicate_of` unless `allow_duplicate=true` is explicitly provided. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through `pypdf`. Text/Markdown files and quick notes are decoded/saved as UTF-8.
 2. **Index:** Validated files are saved to `backend/uploads/` with safe collision-free ASCII filenames. User note + extracted text are embedded using `sentence-transformers/all-MiniLM-L6-v2` and stored in `backend/chroma_db/` with `hnsw:space: "cosine"`.
 3. **Search:** `GET /api/search` queries ChromaDB for semantic nearest neighbors, normalizes cosine similarity to `[0, 1]`, applies a deterministic keyword-match boost when query terms appear in the document text, filename, or user note, and extracts a contextual snippet around matched terms.
+
+---
+
+## Visual Walkthrough & Screenshot Guide
+
+To publish clean visual previews on GitHub, save screenshots of the running workspace under `docs/assets/` using the three core views below:
+
+| Capture File | View & What to Show |
+| --- | --- |
+| `docs/assets/search-results.png` | **Semantic & Keyword Recall:** Active search query in `SearchHeader`, category filter pills (`All`, `Images`, `PDFs`, `Notes`) with item counts, match percentage bar (`sem` + `kw` breakdown), and amber-highlighted snippets. |
+| `docs/assets/ingest-clipboard.png` | **Capture Desk & Deduplication:** `IngestPanel` showing the **File / Screenshot** tab with a `Ctrl+V` clipboard paste preview badge (or the **Quick Note / Link** form and `409` duplicate notice with **Inspect existing** / **Save anyway**). |
+| `docs/assets/detail-drawer.png` | **Detail Inspector Slide-Over:** Full-resolution screenshot or embedded PDF preview, context note callout, copyable full extracted OCR/PDF text, and the two-step delete confirmation footer. |
+
+Once those images are saved in `docs/assets/`, embed them in Markdown with:
+
+```markdown
+![SnapRecall Search Results](docs/assets/search-results.png)
+![SnapRecall Clipboard & Quick Note Ingest](docs/assets/ingest-clipboard.png)
+![SnapRecall Detail Inspector Drawer](docs/assets/detail-drawer.png)
+```
 
 ---
 
@@ -97,6 +166,28 @@ To run frontend unit tests and production build:
 ```powershell
 node --test tests/*.test.mjs
 npm run build
+```
+
+---
+
+## Deployment (Local vs. Hosted)
+
+SnapRecall defaults to local-only operation, while providing container and static-host configs if you deploy your own private instance:
+
+| Mode | Backend | Frontend | Networking & Persistence |
+| --- | --- | --- | --- |
+| **Local (Default)** | `uvicorn main:app --host 127.0.0.1 --port 8000` | `npm run dev` on `http://127.0.0.1:5173` | Leave `VITE_API_BASE_URL` blank; Vite proxies `/api` and `/files` to `127.0.0.1:8000`. Data stays in `backend/uploads/` and `backend/chroma_db/`. |
+| **Hosted** | Build & run [backend/Dockerfile](backend/Dockerfile) (`EXPOSE 8000`) | Deploy `frontend/` to Vercel with [frontend/vercel.json](frontend/vercel.json) | Set `VITE_API_BASE_URL=https://your-backend.example.com` in Vercel (prefixes `/api/*` and `/files/*`). Set `SNAPRECALL_CORS_ORIGINS=https://your-frontend.vercel.app` and mount persistent volumes on `/app/uploads` and `/app/chroma_db`. |
+
+Example Docker command for the backend:
+```bash
+cd snaprecall/backend
+docker build -t snaprecall-backend .
+docker run -d -p 8000:8000 \
+  -e SNAPRECALL_CORS_ORIGINS="https://your-frontend.vercel.app" \
+  -v snaprecall_uploads:/app/uploads \
+  -v snaprecall_chroma:/app/chroma_db \
+  snaprecall-backend
 ```
 
 ---
