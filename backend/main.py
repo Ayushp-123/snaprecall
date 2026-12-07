@@ -28,6 +28,7 @@ from schemas import (
 from store import (
     DuplicateDocumentError,
     EmbeddingService,
+    RerankerService,
     SnapRecallStore,
     compute_sha256,
 )
@@ -56,6 +57,7 @@ def create_app(
     settings: Settings | None = None,
     embedder: Any = None,
     ocr_engine: Any = None,
+    reranker: Any = None,
     warmup_on_startup: bool = True,
 ) -> FastAPI:
     """Create and configure the SnapRecall FastAPI application."""
@@ -65,6 +67,10 @@ def create_app(
 
     active_embedder = embedder or EmbeddingService(model_name=cfg.embedding_model_name)
     active_ocr = ocr_engine or OCREngine()
+    active_reranker = reranker or RerankerService(
+        model_name=cfg.reranker_model_name,
+        enabled=cfg.enable_reranker,
+    )
     store = SnapRecallStore(
         uploads_dir=cfg.uploads_dir,
         chroma_dir=cfg.chroma_dir,
@@ -73,6 +79,8 @@ def create_app(
         rrf_k=cfg.rrf_k,
         chunk_words=cfg.chunk_words,
         chunk_overlap_words=cfg.chunk_overlap_words,
+        reranker=active_reranker,
+        rerank_candidates=cfg.rerank_candidates,
     )
 
     @asynccontextmanager
@@ -92,6 +100,7 @@ def create_app(
     application.state.settings = cfg
     application.state.embedder = active_embedder
     application.state.ocr_engine = active_ocr
+    application.state.reranker = active_reranker
     application.state.store = store
 
     application.add_middleware(
@@ -116,6 +125,8 @@ def create_app(
             embedding_model=cfg.embedding_model_name,
             model_ready=bool(active_embedder.is_ready),
             ocr_ready=bool(active_ocr.is_ready),
+            reranker_enabled=bool(active_reranker.enabled),
+            reranker_ready=bool(active_reranker.is_ready),
         )
 
     @application.post(

@@ -65,6 +65,15 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Upgrade `backend/store.py` & `backend/schemas.py` with multi-chunk ChromaDB indexing (`doc_id`, `chunk_index`, `total_chunks`, `page_number`), code-symbol lexical tokenization (`tokenize_lexical`), `BM25Okapi` scoring (with small-corpus overlap guard), and Reciprocal Rank Fusion (`rrf_score`, `semantic_score`, `lexical_score`, `matched_page`) deduplicated by parent `doc_id` with full parent-level deletion and legacy single-record compatibility.
 - [x] Update `frontend/src/components/VaultList.jsx` and `frontend/src/components/DetailInspector.jsx` to show `Page N` citations (including `#page=N` PDF anchor links) and `Semantic` + `BM25` score indicators.
 - [x] Verified `pytest -v tests/test_api.py` (`10 passed in 15.61s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.72s`).
+- [x] Committed as `feat(retrieval): add chunked indexing and BM25 + dense vector RRF search`.
+
+## Retrieval Step 2: Optional Local Cross-Encoder Reranking
+- [x] Add `SNAPRECALL_ENABLE_RERANKER=true`, `SNAPRECALL_RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L6-v2`, and `SNAPRECALL_RERANK_CANDIDATES=15` to `backend/.env.example` and `backend/config.py`.
+- [x] Implement lazy/safe `RerankerService` (`CrossEncoder` with `torch.nn.Identity()`, `local_files_only=True` fast-path, sigmoid logit calibration, and graceful offline/error fallback to RRF) in `backend/store.py`.
+- [x] Integrate top-candidate reranking (`0.55 * rerank_score + 0.45 * rrf_norm`) and post-rerank `doc_id` deduplication into `SnapRecallStore.search()`, exposing `rerank_score` on `SearchResultItem` and `reranker_enabled`/`reranker_ready` on `HealthResponse` (`backend/schemas.py`, `backend/main.py`).
+- [x] Display `Rerank` alongside `RRF`, `Semantic`, `BM25`, and `Page N` in `frontend/src/components/VaultList.jsx` and `frontend/src/components/DetailInspector.jsx`.
+- [x] Update `README.md` with updated Mermaid diagram, hybrid retrieval + reranking summary, and API reference.
+- [x] Verified `pytest -v tests/test_api.py` (`13 passed in 13.91s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.60s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

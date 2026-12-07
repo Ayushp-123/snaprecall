@@ -30,6 +30,17 @@ DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
 )
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 def _env_int(name: str, default: int) -> int:
     raw = os.getenv(name, "").strip()
     if not raw:
@@ -94,6 +105,18 @@ class Settings:
     )
     chunk_overlap_words: int = field(
         default_factory=lambda: max(0, _env_int("SNAPRECALL_CHUNK_OVERLAP_WORDS", 50))
+    )
+    enable_reranker: bool = field(
+        default_factory=lambda: _env_bool("SNAPRECALL_ENABLE_RERANKER", True)
+    )
+    reranker_model_name: str = field(
+        default_factory=lambda: os.getenv(
+            "SNAPRECALL_RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L6-v2"
+        ).strip()
+        or "cross-encoder/ms-marco-MiniLM-L6-v2"
+    )
+    rerank_candidates: int = field(
+        default_factory=lambda: max(1, _env_int("SNAPRECALL_RERANK_CANDIDATES", 15))
     )
     max_file_size_bytes: int = 50 * 1024 * 1024
     cors_origins: tuple[str, ...] = field(

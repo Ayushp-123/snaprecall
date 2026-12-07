@@ -25,10 +25,12 @@ flowchart LR
         F["Static /files"]
     end
 
-    subgraph Pipeline["Local Extraction & Embedding"]
+    subgraph Pipeline["Local Extraction, Chunking & Ranking"]
         SHA["SHA-256 Deduplication (409 Conflict)"]
-        EXT["RapidOCR + pypdf + UTF-8"]
+        EXT["RapidOCR + pypdf + UTF-8 Chunker"]
         EMB["all-MiniLM-L6-v2 Embeddings"]
+        BM25["BM25Okapi Code-Symbol Index"]
+        RRF["RRF Fusion + CrossEncoder Rerank"]
     end
 
     subgraph Storage["On-Disk Persistence"]
@@ -42,10 +44,14 @@ flowchart LR
     DI --> L
     DI --> F
     I --> SHA --> EXT --> EMB
+    EXT --> BM25
     EMB --> DB
     I --> UP
     S --> EMB
     S --> DB
+    S --> BM25
+    DB --> RRF
+    BM25 --> RRF
     L --> DB
     L --> UP
     F --> UP
@@ -95,9 +101,9 @@ snaprecall/
 ```
 
 ### Hybrid Retrieval Flow
-1. **Ingest & Deduplication:** Files and quick notes are hashed with SHA-256 (`sha256` stored in ChromaDB metadata). Exact duplicates return `409 Conflict` with `duplicate_of` unless `allow_duplicate=true` is explicitly provided. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through `pypdf`. Text/Markdown files and quick notes are decoded/saved as UTF-8.
-2. **Index:** Validated files are saved to `backend/uploads/` with safe collision-free ASCII filenames. User note + extracted text are embedded using `sentence-transformers/all-MiniLM-L6-v2` and stored in `backend/chroma_db/` with `hnsw:space: "cosine"`.
-3. **Search:** `GET /api/search` queries ChromaDB for semantic nearest neighbors, normalizes cosine similarity to `[0, 1]`, applies a deterministic keyword-match boost when query terms appear in the document text, filename, or user note, and extracts a contextual snippet around matched terms.
+1. **Ingest & Deduplication:** Files and quick notes are hashed with SHA-256 (`sha256` stored in ChromaDB metadata). Exact duplicates return `409 Conflict` with `duplicate_of` unless `allow_duplicate=true` is explicitly provided. Images pass through Pillow validation, EXIF orientation normalization, white-canvas alpha compositing, and `RapidOCR` (filtering detections below `0.45` confidence). PDFs pass through per-page `pypdf` extraction (`1..N`), and long texts are split into overlapping ~280-word chunks (`SNAPRECALL_CHUNK_WORDS`).
+2. **Index:** Validated files are saved to `backend/uploads/` with safe collision-free ASCII filenames. Chunks are embedded with `sentence-transformers/all-MiniLM-L6-v2` into `backend/chroma_db/` (`hnsw:space: "cosine"`) and tokenized into an in-memory `BM25Okapi` index preserving exact code tokens (e.g. `WinMain@16`, `ERR_4092`, `FirebaseOptions`).
+3. **Search & Rerank:** `GET /api/search` queries top dense vector and BM25 chunk candidates, fuses ranks via **Reciprocal Rank Fusion (`RRF`)**, optionally scores top `SNAPRECALL_RERANK_CANDIDATES` chunks with `cross-encoder/ms-marco-MiniLM-L6-v2` (falling back gracefully to RRF offline/when disabled), deduplicates by parent `doc_id`, and returns ranked hits with `score`, `semantic_score`, `lexical_score`, `rrf_score`, `rerank_score`, `matched_page`, and contextual snippets.
 
 ---
 
@@ -107,7 +113,7 @@ To publish clean visual previews on GitHub, save screenshots of the running work
 
 | Capture File | View & What to Show |
 | --- | --- |
-| `docs/assets/search-results.png` | **Semantic & Keyword Recall:** Active search query in `SearchHeader`, category filter pills (`All`, `Images`, `PDFs`, `Notes`) with item counts, match percentage bar (`sem` + `kw` breakdown), and amber-highlighted snippets. |
+| `docs/assets/search-results.png` | **Semantic & Keyword Recall:** Active search query in `SearchHeader`, category filter pills (`All`, `Images`, `PDFs`, `Notes`) with item counts, match percentage bar (`Semantic`, `BM25`, `RRF`, `Rerank`, and `Page N` badges), and amber-highlighted snippets. |
 | `docs/assets/ingest-clipboard.png` | **Capture Desk & Deduplication:** `IngestPanel` showing the **File / Screenshot** tab with a `Ctrl+V` clipboard paste preview badge (or the **Quick Note / Link** form and `409` duplicate notice with **Inspect existing** / **Save anyway**). |
 | `docs/assets/detail-drawer.png` | **Detail Inspector Slide-Over:** Full-resolution screenshot or embedded PDF preview, context note callout, copyable full extracted OCR/PDF text, and the two-step delete confirmation footer. |
 
@@ -196,10 +202,10 @@ docker run -d -p 8000:8000 \
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Returns backend status, indexed ChromaDB item count, and embedding/OCR model readiness. |
-| `POST` | `/api/ingest` | Multipart form upload (`file`, optional `note`, optional `allow_duplicate`). Computes SHA-256 (`409` with `duplicate_of` if already indexed), extracts text, embeds, stores in `uploads/` and `chroma_db/`, and returns `201 Created`. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
+| `GET` | `/api/health` | Returns backend status, parent ChromaDB document count, embedding/OCR readiness, and reranker enabled/ready flags. |
+| `POST` | `/api/ingest` | Multipart form upload (`file`, optional `note`, optional `allow_duplicate`). Computes SHA-256 (`409` with `duplicate_of` if already indexed), extracts & chunks text, embeds, stores in `uploads/` and `chroma_db/`, and returns `201 Created`. Rejects unsupported/corrupt files or empty extractions with blank notes (`400`). |
 | `POST` | `/api/ingest/note` | JSON quick note or URL capture (`{ title, content, note, allow_duplicate }`). Validates non-empty `content` (`400`), checks SHA-256 (`409` with `duplicate_of` unless `allow_duplicate` is true), saves a `.md` file in `uploads/`, indexes in ChromaDB, and returns `201 Created`. |
-| `GET` | `/api/search?q=...&limit=6` | Runs semantic vector search + deterministic keyword boost. Returns ranked matches with `score`, `semantic_score`, `keyword_boost`, `matched_terms`, relevant `snippet`, and `file_url`. |
+| `GET` | `/api/search?q=...&limit=6` | Runs chunked dense vector + `BM25Okapi` RRF fusion and optional `CrossEncoder` reranking. Returns deduplicated parent matches with `score`, `semantic_score`, `lexical_score`, `rrf_score`, `rerank_score`, `matched_page`, `matched_terms`, `snippet`, and `file_url`. |
 | `GET` | `/api/items` | Lists all indexed documents in reverse chronological order (`created_at` descending). |
 | `DELETE` | `/api/items/{doc_id}` | Deletes a record from ChromaDB and removes its stored file from `uploads/` if no other record references it. |
 | `GET` | `/files/{stored_filename}` | Serves stored screenshots, PDFs, and notes directly from `uploads/`. |

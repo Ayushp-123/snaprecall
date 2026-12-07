@@ -345,6 +345,16 @@ export default function VaultList({
                               ? Number(item.lexical_score).toFixed(2)
                               : '—'}
                           </span>
+                          {typeof item.rrf_score === 'number' && (
+                            <span className="border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 text-[#57534B]">
+                              RRF {Number(item.rrf_score).toFixed(3)}
+                            </span>
+                          )}
+                          {typeof item.rerank_score === 'number' && (
+                            <span className="border border-[#B84323]/40 bg-[#FBF1EE] px-1.5 py-0.5 font-medium text-[#B84323]">
+                              Rerank {Number(item.rerank_score).toFixed(2)}
+                            </span>
+                          )}
                         </div>
 
                         {item.matched_terms?.length > 0 && (

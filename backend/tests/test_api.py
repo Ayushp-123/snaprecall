@@ -18,7 +18,7 @@ from config import Settings  # noqa: E402
 from extractors import OCREngine, prepare_image_array  # noqa: E402
 from main import create_app  # noqa: E402
 from scripts.seed_demo import DEMO_ITEMS, seed_via_post, seed_via_store  # noqa: E402
-from store import EmbeddingService  # noqa: E402
+from store import EmbeddingService, RerankerService  # noqa: E402
 
 
 def make_multipage_pdf(pages_text: list[str]) -> bytes:
@@ -138,6 +138,7 @@ def isolated_client(tmp_path: Path):
         uploads_dir=tmp_path / "uploads",
         chroma_dir=tmp_path / "chroma_db",
         collection_name="test_snaprecall",
+        enable_reranker=False,
     )
     app = create_app(
         settings=settings,
@@ -534,6 +535,7 @@ def test_demo_seed_script_is_idempotent(isolated_client, tmp_path: Path):
         uploads_dir=tmp_path / "seed_uploads",
         chroma_dir=tmp_path / "seed_chroma",
         collection_name="test_seed_store",
+        enable_reranker=False,
     )
     direct_app = create_app(
         settings=direct_settings,
@@ -556,6 +558,7 @@ def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):
         uploads_dir=tmp_path / "uploads",
         chroma_dir=tmp_path / "chroma_db",
         collection_name="test_real_pipeline",
+        enable_reranker=False,
     )
     app = create_app(
         settings=settings,
@@ -642,6 +645,7 @@ def test_multipage_pdf_chunking_bm25_rrf_and_parent_delete(tmp_path: Path):
         chunk_words=30,
         chunk_overlap_words=8,
         rrf_k=60,
+        enable_reranker=False,
     )
     app = create_app(
         settings=settings,
@@ -711,3 +715,170 @@ def test_multipage_pdf_chunking_bm25_rrf_and_parent_delete(tmp_path: Path):
         assert store.count() == 2
         assert store.chunk_count() == 2
         assert chunks_before - store.chunk_count() >= 4
+
+
+def test_settings_reads_reranker_env_overrides(monkeypatch):
+    """Verify SNAPRECALL_ENABLE_RERANKER, model, and candidate count env vars."""
+    monkeypatch.setenv("SNAPRECALL_ENABLE_RERANKER", "false")
+    monkeypatch.setenv("SNAPRECALL_RERANKER_MODEL", "cross-encoder/custom-rerank")
+    monkeypatch.setenv("SNAPRECALL_RERANK_CANDIDATES", "25")
+
+    cfg = Settings()
+    assert cfg.enable_reranker is False
+    assert cfg.reranker_model_name == "cross-encoder/custom-rerank"
+    assert cfg.rerank_candidates == 25
+
+
+def test_reranker_promotes_relevant_candidate_and_deduplicates(tmp_path: Path):
+    """Verify CrossEncoder logits calibrate into (0, 1), rerank RRF pool, and deduplicate by doc_id."""
+
+    class FakeCrossEncoder:
+        def predict(self, pairs, show_progress_bar=False):
+            logits = []
+            for _query, passage in pairs:
+                if "root cause resolved by connection pooler" in passage.lower():
+                    logits.append(8.5)
+                elif "page three exact diagnostic" in passage.lower():
+                    logits.append(5.5)
+                else:
+                    logits.append(-6.0)
+            return logits
+
+    reranker = RerankerService(enabled=True)
+    reranker._model = FakeCrossEncoder()
+
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_rerank_active",
+        enable_reranker=True,
+        rerank_candidates=10,
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        reranker=reranker,
+        warmup_on_startup=True,
+    )
+
+    with TestClient(app) as client:
+        health = client.get("/api/health").json()
+        assert health["reranker_enabled"] is True
+        assert health["reranker_ready"] is True
+
+        # Doc A has strong lexical repetition on "timeout" but wrong context
+        doc_a = client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Noisy Timeout Log",
+                "content": "timeout timeout timeout timeout generic noise without solution.",
+                "note": "noisy log",
+            },
+        ).json()
+
+        # Doc B has single mention + exact answer boosted by CrossEncoder
+        doc_b = client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Database Pooler Fix",
+                "content": "Timeout root cause resolved by connection pooler configuration.",
+                "note": "verified fix",
+            },
+        ).json()
+
+        # Multi-page PDF where Page 1 mentions "timeout" weakly and Page 3 holds strong answer
+        pdf_bytes = make_multipage_pdf(
+            [
+                "General timeout discussion on page one.",
+                "Unrelated appendix metrics.",
+                "Page three exact diagnostic timeout mitigation steps.",
+            ]
+        )
+        doc_pdf = client.post(
+            "/api/ingest",
+            files={"file": ("diagnostic_guide.pdf", pdf_bytes, "application/pdf")},
+            data={"note": "PDF guide"},
+        ).json()
+
+        res = client.get("/api/search", params={"q": "timeout fix", "limit": 6})
+        assert res.status_code == 200
+        hits = res.json()["results"]
+        assert len(hits) == 3
+
+        # Doc B promoted to #1 by CrossEncoder + RRF combination
+        assert hits[0]["id"] == doc_b["id"]
+        assert hits[0]["rerank_score"] is not None
+        assert hits[0]["rerank_score"] > 0.99
+        assert hits[0]["score"] > hits[1]["score"]
+
+        # Multi-page PDF deduplicated to single parent entry citing Page 3 (winning reranked chunk)
+        pdf_hits = [h for h in hits if h["id"] == doc_pdf["id"]]
+        assert len(pdf_hits) == 1
+        assert pdf_hits[0]["matched_page"] == 3
+        assert pdf_hits[0]["rerank_score"] is not None
+
+        # Doc A wasn't wiped out completely by negative logit; still appears with calibrated score
+        noisy_hits = [h for h in hits if h["id"] == doc_a["id"]]
+        assert len(noisy_hits) == 1
+        assert 0.0 < noisy_hits[0]["score"] < hits[0]["score"]
+
+
+def test_reranker_graceful_fallback_when_unavailable_or_disabled(
+    tmp_path: Path, monkeypatch
+):
+    """If CrossEncoder fails to load or predict offline, search falls back cleanly to RRF."""
+
+    class BrokenCrossEncoder:
+        def __init__(self, *args, **kwargs):
+            raise OSError("Simulated offline environment without cached model")
+
+    import sentence_transformers
+
+    monkeypatch.setattr(sentence_transformers, "CrossEncoder", BrokenCrossEncoder)
+
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_rerank_fallback",
+        enable_reranker=True,
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+
+    with TestClient(app) as client:
+        client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Offline Fallback Note",
+                "content": "PostgreSQL connection pool settings and retry backoff.",
+                "note": "database config",
+            },
+        )
+
+        # First search attempts load -> catches OSError -> falls back to RRF with rerank_score=None
+        res_1 = client.get("/api/search", params={"q": "PostgreSQL pool", "limit": 6})
+        assert res_1.status_code == 200
+        hits_1 = res_1.json()["results"]
+        assert len(hits_1) == 1
+        assert hits_1[0]["rerank_score"] is None
+        assert hits_1[0]["rrf_score"] > 0
+        assert app.state.reranker._load_failed is True
+
+        # Second search skips retry cleanly and still returns RRF results
+        res_2 = client.get("/api/search", params={"q": "retry backoff", "limit": 6})
+        assert res_2.status_code == 200
+        assert res_2.json()["results"][0]["rerank_score"] is None
+
+    # Also verify runtime predict() exception falls back cleanly
+    class FlakyModel:
+        def predict(self, pairs, show_progress_bar=False):
+            raise RuntimeError("Simulated inference error")
+
+    flaky_reranker = RerankerService(enabled=True)
+    flaky_reranker._model = FlakyModel()
+    assert flaky_reranker.score_pairs("q", ["passage"]) is None

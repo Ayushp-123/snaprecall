@@ -151,7 +151,19 @@ export default function DetailInspector({
           {hasSearchScores && (
             <div className="flex flex-wrap items-center gap-2 border border-[#DFD9CD] bg-[#FAF9F5] px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
               <span className="font-medium text-[#B84323]">
-                {Math.round((item.score || 0) * 100)}% RRF match
+                {Math.round((item.score || 0) * 100)}% match
+              </span>
+              {typeof item.rerank_score === 'number' && (
+                <>
+                  <span className="text-[#DFD9CD]">|</span>
+                  <span className="font-medium text-[#B84323]">
+                    Rerank {Number(item.rerank_score).toFixed(2)}
+                  </span>
+                </>
+              )}
+              <span className="text-[#DFD9CD]">|</span>
+              <span className="text-[#57534B]">
+                RRF {Number(item.rrf_score || 0).toFixed(3)}
               </span>
               <span className="text-[#DFD9CD]">|</span>
               <span className="text-[#57534B]">

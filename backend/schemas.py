@@ -13,6 +13,8 @@ class HealthResponse(BaseModel):
     embedding_model: str
     model_ready: bool
     ocr_ready: bool
+    reranker_enabled: bool = False
+    reranker_ready: bool = False
 
 
 class QuickNoteIngestRequest(BaseModel):
@@ -40,12 +42,13 @@ class DocumentRecord(BaseModel):
 
 
 class SearchResultItem(DocumentRecord):
-    """Ranked search hit combining dense vector and BM25 lexical ranks via RRF."""
+    """Ranked search hit combining dense vector, BM25 lexical, RRF, and optional rerank scores."""
 
     score: float = Field(ge=0.0, le=1.0)
     semantic_score: float = Field(ge=0.0, le=1.0)
     lexical_score: float = Field(ge=0.0, le=1.0)
     rrf_score: float = Field(ge=0.0)
+    rerank_score: float | None = Field(default=None, ge=0.0, le=1.0)
     matched_page: int = Field(default=0, ge=0)
     matched_terms: list[str] = Field(default_factory=list)
     snippet: str = ""

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+import math
 import re
 import uuid
 from datetime import datetime, timezone
@@ -18,10 +20,82 @@ from schemas import (
     resolve_parent_doc_id,
 )
 
+logger = logging.getLogger(__name__)
+
 _RAW_CODE_TOKEN_RE = re.compile(r"\w+(?:[@.:/-]\w+)*", re.UNICODE)
 _CAMEL_PART_RE = re.compile(
     r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[0-9]+"
 )
+
+
+def _sigmoid(logit: float) -> float:
+    clamped = max(-30.0, min(30.0, float(logit)))
+    return 1.0 / (1.0 + math.exp(-clamped))
+
+
+class RerankerService:
+    """Optional lazy-loaded CrossEncoder reranker with graceful offline fallback."""
+
+    def __init__(
+        self,
+        model_name: str = "cross-encoder/ms-marco-MiniLM-L6-v2",
+        enabled: bool = True,
+    ) -> None:
+        self.model_name = model_name
+        self.enabled = bool(enabled)
+        self._model: Any = None
+        self._load_failed = False
+
+    @property
+    def is_ready(self) -> bool:
+        return self._model is not None
+
+    def _ensure_model(self) -> Any:
+        if not self.enabled or self._load_failed:
+            return None
+        if self._model is None:
+            try:
+                import torch
+                from sentence_transformers import CrossEncoder
+
+                try:
+                    self._model = CrossEncoder(
+                        self.model_name,
+                        activation_fn=torch.nn.Identity(),
+                        local_files_only=True,
+                    )
+                except OSError:
+                    self._model = CrossEncoder(
+                        self.model_name,
+                        activation_fn=torch.nn.Identity(),
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "CrossEncoder '%s' unavailable (%s); falling back to RRF ranking.",
+                    self.model_name,
+                    exc,
+                )
+                self._load_failed = True
+                return None
+        return self._model
+
+    def score_pairs(self, query: str, texts: list[str]) -> list[float] | None:
+        """Score (query, candidate_text) pairs via CrossEncoder and normalize to (0, 1)."""
+        if not self.enabled or not texts:
+            return None
+        model = self._ensure_model()
+        if model is None:
+            return None
+        try:
+            pairs = [(query, text) for text in texts]
+            raw_logits = model.predict(pairs, show_progress_bar=False)
+            return [_sigmoid(float(val)) for val in raw_logits]
+        except Exception as exc:
+            logger.warning(
+                "CrossEncoder prediction failed (%s); falling back to RRF ranking.",
+                exc,
+            )
+            return None
 
 
 class EmbeddingService:
@@ -195,6 +269,8 @@ class SnapRecallStore:
         rrf_k: int = 60,
         chunk_words: int = 280,
         chunk_overlap_words: int = 50,
+        reranker: Any = None,
+        rerank_candidates: int = 15,
     ) -> None:
         self.uploads_dir = uploads_dir
         self.chroma_dir = chroma_dir
@@ -205,6 +281,8 @@ class SnapRecallStore:
         self.rrf_k = max(1, int(rrf_k))
         self.chunk_words = max(20, int(chunk_words))
         self.chunk_overlap_words = max(0, int(chunk_overlap_words))
+        self.reranker = reranker
+        self.rerank_candidates = max(1, int(rerank_candidates))
 
         self._client = chromadb.PersistentClient(path=str(self.chroma_dir))
         self._collection = self._client.get_or_create_collection(
@@ -417,7 +495,7 @@ class SnapRecallStore:
         return records
 
     def search(self, query: str, limit: int = 6) -> tuple[list[SearchResultItem], int]:
-        """Fuse dense vector and BM25 chunk rankings via RRF and deduplicate by parent doc."""
+        """Fuse dense vector and BM25 chunk rankings via RRF, optionally rerank, and deduplicate."""
         self._ensure_synced()
         total_docs = len({entry["doc_id"] for entry in self._chunks})
         total_chunks = len(self._chunks)
@@ -425,7 +503,7 @@ class SnapRecallStore:
         if total_chunks == 0 or not clean_query:
             return [], total_docs
 
-        top_k = min(total_chunks, max(limit * 4, 20))
+        top_k = min(total_chunks, max(limit * 4, self.rerank_candidates, 20))
 
         # 1. Dense semantic ranking over chunks
         query_embedding = self.embedder.embed_texts([clean_query])[0]
@@ -483,10 +561,11 @@ class SnapRecallStore:
                 else:
                     bm25_norm[chroma_id] = min(1.0, fallback)
 
-        # 3. Reciprocal Rank Fusion + deduplication by parent doc_id
+        # 3. Compute chunk-level RRF scores across retrieved candidates
         candidate_ids = set(dense_ranks.keys()) | set(bm25_ranks.keys())
-        best_by_doc: dict[str, tuple[tuple[float, float, float], str]] = {}
+        max_possible_rrf = 2.0 / (self.rrf_k + 1)
 
+        rrf_candidates: list[dict[str, Any]] = []
         for chroma_id in candidate_ids:
             entry = self._chunk_by_id.get(chroma_id)
             if entry is None:
@@ -499,21 +578,72 @@ class SnapRecallStore:
 
             sem = dense_sim.get(chroma_id, 0.0)
             lex = bm25_norm.get(chroma_id, 0.0)
-            rank_tuple = (rrf, sem, lex)
-            doc_id = entry["doc_id"]
+            rrf_norm = min(1.0, rrf / max_possible_rrf)
+            rrf_candidates.append(
+                {
+                    "chroma_id": chroma_id,
+                    "entry": entry,
+                    "rrf": rrf,
+                    "rrf_norm": rrf_norm,
+                    "sem": sem,
+                    "lex": lex,
+                    "rerank": None,
+                    "final_score": rrf_norm,
+                }
+            )
 
+        rrf_candidates.sort(
+            key=lambda item: (item["rrf"], item["sem"], item["lex"]),
+            reverse=True,
+        )
+
+        # 4. Optional Cross-Encoder reranking over top RRF candidates
+        reranker_active = bool(
+            self.reranker is not None
+            and getattr(self.reranker, "enabled", False)
+            and rrf_candidates
+        )
+        if reranker_active:
+            pool = rrf_candidates[: self.rerank_candidates]
+            candidate_texts = [
+                self.build_embedding_text(
+                    item["entry"]["chunk_text"], item["entry"]["record"].note
+                )
+                for item in pool
+            ]
+            rerank_scores = self.reranker.score_pairs(clean_query, candidate_texts)
+            if rerank_scores is not None and len(rerank_scores) == len(pool):
+                for item, r_score in zip(pool, rerank_scores):
+                    clamped_r = max(0.0, min(1.0, float(r_score)))
+                    item["rerank"] = clamped_r
+                    item["final_score"] = min(
+                        1.0, 0.55 * clamped_r + 0.45 * item["rrf_norm"]
+                    )
+                for tail_item in rrf_candidates[self.rerank_candidates :]:
+                    tail_item["final_score"] = 0.45 * tail_item["rrf_norm"]
+
+        # 5. Deduplicate by parent doc_id after reranking, keeping top chunk per doc
+        best_by_doc: dict[str, dict[str, Any]] = {}
+        for item in rrf_candidates:
+            doc_id = item["entry"]["doc_id"]
+            rank_key = (
+                item["final_score"],
+                item["rrf"],
+                item["sem"],
+                item["lex"],
+            )
             prev = best_by_doc.get(doc_id)
-            if prev is None or rank_tuple > prev[0]:
-                best_by_doc[doc_id] = (rank_tuple, chroma_id)
+            if prev is None or rank_key > prev["_rank_key"]:
+                item["_rank_key"] = rank_key
+                best_by_doc[doc_id] = item
 
         highlight_candidates = list(
             dict.fromkeys([*tokenize_query(clean_query), *unique_lex_tokens])
         )
-        max_possible_rrf = 2.0 / (self.rrf_k + 1)
 
         results: list[SearchResultItem] = []
-        for (rrf, sem, lex), winning_cid in best_by_doc.values():
-            entry = self._chunk_by_id[winning_cid]
+        for item in best_by_doc.values():
+            entry = item["entry"]
             record = entry["record"]
             chunk_text = entry["chunk_text"]
 
@@ -527,15 +657,17 @@ class SnapRecallStore:
                 ]
 
             snippet = _extract_relevant_snippet(chunk_text, record.note, matched_terms)
-            normalized_score = round(min(1.0, rrf / max_possible_rrf), 4)
 
             results.append(
                 SearchResultItem(
                     **record.model_dump(),
-                    score=normalized_score,
-                    semantic_score=round(sem, 4),
-                    lexical_score=round(lex, 4),
-                    rrf_score=round(rrf, 6),
+                    score=round(item["final_score"], 4),
+                    semantic_score=round(item["sem"], 4),
+                    lexical_score=round(item["lex"], 4),
+                    rrf_score=round(item["rrf"], 6),
+                    rerank_score=(
+                        round(item["rerank"], 4) if item["rerank"] is not None else None
+                    ),
                     matched_page=int(entry["page_number"]),
                     matched_terms=matched_terms,
                     snippet=snippet,
@@ -544,6 +676,7 @@ class SnapRecallStore:
 
         results.sort(
             key=lambda item: (
+                item.score,
                 item.rrf_score,
                 item.semantic_score,
                 item.lexical_score,
