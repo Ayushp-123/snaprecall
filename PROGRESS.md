@@ -105,6 +105,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Updated `deriveQuickQueries()` in `src/utils/format.js` to sample terms round-robin across distinct vault records and split underscore/hyphen filename stems cleanly, and balanced the companion column in `RecentStrip.jsx` with a compact local vault status pill row (`Ready · N indexed` + `img / pdf / note` breakdown).
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`12 passed, 0 failed`), `npm run build` (`built in 4.97s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 22.96s`).
 
+## Memory Workspace Shell & Home View (Phase 1)
+- [x] Added semantic theme variables (`--sr-bg: #F6F4EE`, `--sr-surface: #EFECE4`, `--sr-card: #FFFFFF`, `--sr-ink: #1C1B18`, `--sr-muted: #5C5850`, `--sr-border: #E3DFD5`, `--sr-accent: #B84323`) and `.sr-card` utilities in `index.html` and `src/index.css` paired with `Newsreader`, `Plus Jakarta Sans`, and `JetBrains Mono`.
+- [x] Built responsive `NavSidebar.jsx` supporting `Home`, `All Files`, `Images`, `PDFs`, `Notes`, `Recent`, and `Settings` across desktop (`w-60` sidebar), tablet (`w-16` compact rail + expandable drawer), and mobile (top bar + compact bottom nav bar + full menu drawer), plus a global `+ Capture` dialog (`IngestPanel`).
+- [x] Built `HomeWorkspace.jsx` (`"Your knowledge, within reach."`, global `/` search bar, inline Quick Capture, clickable library overview tiles, live `/api/health` Indexing Status indicator, `Recently added`, and `Recently accessed`), `RecentView.jsx`, `SettingsView.jsx`, and `localStorage` persistence helpers (`snaprecall_recent_accessed_v1` + automatic delete pruning) in `src/utils/format.js`.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`13 passed, 0 failed`), `npm run build` (`built in 3.10s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 15.05s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.

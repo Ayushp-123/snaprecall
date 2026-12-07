@@ -157,7 +157,13 @@ function DuplicateConflictBox({
   );
 }
 
-export default function IngestPanel({ onIngested, onInspectItem }) {
+export default function IngestPanel({
+  onIngested,
+  onInspectItem,
+  title = 'Capture',
+  enableGlobalPaste = true,
+  onClose = null,
+}) {
   const fileInputId = useId();
   const noteTitleId = useId();
   const noteContentId = useId();
@@ -203,7 +209,7 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
   }
 
   useEffect(() => {
-    if (captureMode !== 'file') return undefined;
+    if (captureMode !== 'file' || !enableGlobalPaste) return undefined;
 
     function handleWindowPaste(event) {
       if (isSubmitting) return;
@@ -246,7 +252,7 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
 
     window.addEventListener('paste', handleWindowPaste);
     return () => window.removeEventListener('paste', handleWindowPaste);
-  }, [captureMode, isSubmitting]);
+  }, [captureMode, enableGlobalPaste, isSubmitting]);
 
   function handleModeSwitch(nextMode) {
     if (nextMode === captureMode || isSubmitting) return;
@@ -512,57 +518,70 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
       className="overflow-hidden rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(24,23,21,0.04),0_12px_32px_-16px_rgba(24,23,21,0.09)]"
     >
       {/* Card Header + Mode Switcher */}
-      <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] bg-[#FAF8F3] px-4 py-3.5 sm:px-5">
-        <h2 className="font-serif text-[20px] font-medium leading-none tracking-[-0.015em] text-[#181715]">
-          Capture
+      <div className="flex items-center justify-between gap-2.5 border-b border-[#EFECE4] bg-[#FAF8F3] px-4 py-3.5 sm:px-5">
+        <h2 className="font-serif text-[20px] font-medium leading-none tracking-[-0.015em] text-[#1C1B18]">
+          {title}
         </h2>
 
-        <div
-          role="tablist"
-          aria-label="Capture mode"
-          className="grid w-40 grid-cols-2 rounded-xl border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={captureMode === 'file'}
-            onClick={() => handleModeSwitch('file')}
-            disabled={isSubmitting}
-            className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-              captureMode === 'file'
-                ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
-                : 'text-[#57534B] hover:text-[#181715]'
-            }`}
+        <div className="flex items-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Capture mode"
+            className="grid w-36 grid-cols-2 rounded-xl border border-[#DFD9CD] bg-[#EFECE4] p-0.5 sm:w-40"
           >
-            <Upload
-              className={`h-3.5 w-3.5 ${
-                captureMode === 'file' ? 'text-[#B84323]' : ''
+            <button
+              type="button"
+              role="tab"
+              aria-selected={captureMode === 'file'}
+              onClick={() => handleModeSwitch('file')}
+              disabled={isSubmitting}
+              className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                captureMode === 'file'
+                  ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
+                  : 'text-[#57534B] hover:text-[#181715]'
               }`}
-              aria-hidden="true"
-            />
-            <span>File</span>
-          </button>
+            >
+              <Upload
+                className={`h-3.5 w-3.5 ${
+                  captureMode === 'file' ? 'text-[#B84323]' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>File</span>
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={captureMode === 'note'}
-            onClick={() => handleModeSwitch('note')}
-            disabled={isSubmitting}
-            className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-              captureMode === 'note'
-                ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
-                : 'text-[#57534B] hover:text-[#181715]'
-            }`}
-          >
-            <StickyNote
-              className={`h-3.5 w-3.5 ${
-                captureMode === 'note' ? 'text-[#B84323]' : ''
+            <button
+              type="button"
+              role="tab"
+              aria-selected={captureMode === 'note'}
+              onClick={() => handleModeSwitch('note')}
+              disabled={isSubmitting}
+              className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                captureMode === 'note'
+                  ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
+                  : 'text-[#57534B] hover:text-[#181715]'
               }`}
-              aria-hidden="true"
-            />
-            <span>Note</span>
-          </button>
+            >
+              <StickyNote
+                className={`h-3.5 w-3.5 ${
+                  captureMode === 'note' ? 'text-[#B84323]' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>Note</span>
+            </button>
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close capture dialog"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850] transition-colors hover:border-[#1C1B18] hover:text-[#1C1B18]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 

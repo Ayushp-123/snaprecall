@@ -92,6 +92,7 @@ function GridThumb({ item }) {
 
 export default function VaultList({
   mode = 'search', // 'search' | 'vault'
+  libraryTitle = '',
   viewMode = 'list', // 'list' | 'grid' (vault mode)
   onChangeViewMode,
   items,
@@ -146,7 +147,21 @@ export default function VaultList({
 
   return (
     <div>
-      {/* Search Results Header (shown in search mode; drawer supplies header in vault mode) */}
+      {/* Library Page Header (vault mode) */}
+      {mode === 'vault' && libraryTitle && (
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E3DFD5] pb-3">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="font-serif text-2xl font-medium tracking-[-0.015em] text-[#1C1B18]">
+              {libraryTitle}
+            </h1>
+            <span className="rounded-full bg-[#EFECE4] px-2 py-0.5 font-mono text-xs tabular-nums text-[#5C5850]">
+              {items.length}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Search Results Header */}
       {mode === 'search' && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3DDD0] pb-3">
           <div className="flex flex-wrap items-baseline gap-2.5">

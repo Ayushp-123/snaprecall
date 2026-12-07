@@ -346,3 +346,99 @@ export function deriveQuickQueries(items = [], limit = 4) {
 
   return candidates.slice(0, limit);
 }
+
+export const RECENT_ACCESSED_STORAGE_KEY = 'snaprecall_recent_accessed_v1';
+export const VIEW_MODE_STORAGE_KEY = 'snaprecall_library_view_v1';
+export const MAX_RECENT_ACCESSED = 12;
+
+export function loadRecentAccessedIds(storage = globalThis?.localStorage) {
+  try {
+    if (!storage || typeof storage.getItem !== 'function') return [];
+    const raw = storage.getItem(RECENT_ACCESSED_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id) => typeof id === 'string' && id.trim().length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentAccessedIds(ids = [], storage = globalThis?.localStorage) {
+  try {
+    if (!storage || typeof storage.setItem !== 'function') return;
+    const clean = [];
+    const seen = new Set();
+    for (const id of ids || []) {
+      if (typeof id === 'string' && id.trim() && !seen.has(id)) {
+        seen.add(id);
+        clean.push(id);
+        if (clean.length >= MAX_RECENT_ACCESSED) break;
+      }
+    }
+    storage.setItem(RECENT_ACCESSED_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+export function recordRecentAccessedId(
+  ids = [],
+  docId,
+  maxItems = MAX_RECENT_ACCESSED
+) {
+  if (!docId || typeof docId !== 'string') return Array.isArray(ids) ? [...ids] : [];
+  const filtered = (Array.isArray(ids) ? ids : []).filter((id) => id !== docId);
+  return [docId, ...filtered].slice(0, maxItems);
+}
+
+export function pruneRecentAccessedIds(ids = [], existingItems = []) {
+  if (!Array.isArray(ids) || !Array.isArray(existingItems)) return [];
+  const validSet = new Set(existingItems.map((item) => item?.id).filter(Boolean));
+  return ids.filter((id) => validSet.has(id));
+}
+
+export function resolveRecentAccessedItems(ids = [], existingItems = [], limit = 8) {
+  if (!Array.isArray(ids) || !Array.isArray(existingItems) || limit <= 0) {
+    return [];
+  }
+  const byId = new Map();
+  for (const item of existingItems) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  const resolved = [];
+  for (const id of ids) {
+    const match = byId.get(id);
+    if (match) {
+      resolved.push(match);
+      if (resolved.length >= limit) break;
+    }
+  }
+  return resolved;
+}
+
+export function loadLibraryViewMode(storage = globalThis?.localStorage) {
+  try {
+    const val = storage?.getItem?.(VIEW_MODE_STORAGE_KEY);
+    return val === 'grid' ? 'grid' : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+export function saveLibraryViewMode(mode, storage = globalThis?.localStorage) {
+  try {
+    if (mode === 'grid' || mode === 'list') {
+      storage?.setItem?.(VIEW_MODE_STORAGE_KEY, mode);
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function formatModelShortName(modelName = '') {
+  const raw = String(modelName || '').trim();
+  if (!raw) return 'Local MiniLM';
+  const slashIdx = raw.lastIndexOf('/');
+  return slashIdx !== -1 ? raw.slice(slashIdx + 1) : raw;
+}

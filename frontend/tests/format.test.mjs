@@ -9,9 +9,16 @@ import {
   detectCaptureKind,
   formatBatchSummary,
   formatBytes,
+  formatModelShortName,
   getExtensionLabel,
   getTypeLabel,
   hasContextTag,
+  loadRecentAccessedIds,
+  pruneRecentAccessedIds,
+  RECENT_ACCESSED_STORAGE_KEY,
+  recordRecentAccessedId,
+  resolveRecentAccessedItems,
+  saveRecentAccessedIds,
   splitHighlightedSegments,
   toggleContextTag,
 } from '../src/utils/format.js';
@@ -179,4 +186,42 @@ test('deriveQuickQueries extracts diverse non-boilerplate keywords across items'
   );
   // Expects one distinct lead term from each of the 4 vault items rather than clustering on item 1
   assert.deepEqual(queries, ['Postgres', 'docker', 'OAuth', 'Cloudflare']);
+});
+
+test('recentlyAccessed helpers record, deduplicate, prune, and resolve documents safely', () => {
+  const backing = new Map();
+  const mockStorage = {
+    getItem: (key) => (backing.has(key) ? backing.get(key) : null),
+    setItem: (key, val) => backing.set(key, String(val)),
+  };
+
+  let ids = loadRecentAccessedIds(mockStorage);
+  assert.deepEqual(ids, []);
+
+  ids = recordRecentAccessedId(ids, 'doc-1');
+  ids = recordRecentAccessedId(ids, 'doc-2');
+  ids = recordRecentAccessedId(ids, 'doc-1');
+  assert.deepEqual(ids, ['doc-1', 'doc-2']);
+
+  saveRecentAccessedIds(ids, mockStorage);
+  assert.equal(backing.has(RECENT_ACCESSED_STORAGE_KEY), true);
+  assert.deepEqual(loadRecentAccessedIds(mockStorage), ['doc-1', 'doc-2']);
+
+  const vault = [
+    { id: 'doc-1', filename: 'alpha.png' },
+    { id: 'doc-3', filename: 'gamma.pdf' },
+  ];
+  const pruned = pruneRecentAccessedIds(ids, vault);
+  assert.deepEqual(pruned, ['doc-1']);
+
+  const resolved = resolveRecentAccessedItems(['doc-2', 'doc-1', 'doc-3'], vault, 2);
+  assert.deepEqual(
+    resolved.map((item) => item.id),
+    ['doc-1', 'doc-3']
+  );
+
+  // Corrupt storage returns [] cleanly without throwing
+  const corruptStorage = { getItem: () => '{bad json' };
+  assert.deepEqual(loadRecentAccessedIds(corruptStorage), []);
+  assert.equal(formatModelShortName('sentence-transformers/all-MiniLM-L6-v2'), 'all-MiniLM-L6-v2');
 });

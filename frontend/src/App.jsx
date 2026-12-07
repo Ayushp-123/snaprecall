@@ -1,12 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
 import { fetchHealth, fetchItems, searchItems } from './api';
 import DetailInspector from './components/DetailInspector';
+import HomeWorkspace from './components/HomeWorkspace';
 import IngestPanel from './components/IngestPanel';
-import RecentStrip from './components/RecentStrip';
+import {
+  DesktopAndTabletSidebar,
+  MobileNavShell,
+} from './components/NavSidebar';
+import RecentView from './components/RecentView';
 import SearchHeader from './components/SearchHeader';
+import SettingsView from './components/SettingsView';
 import VaultList from './components/VaultList';
-import { deriveQuickQueries } from './utils/format';
+import {
+  deriveQuickQueries,
+  loadLibraryViewMode,
+  loadRecentAccessedIds,
+  pruneRecentAccessedIds,
+  recordRecentAccessedId,
+  resolveRecentAccessedItems,
+  saveLibraryViewMode,
+  saveRecentAccessedIds,
+} from './utils/format';
+
+const LIBRARY_TITLES = {
+  all: 'All Files',
+  image: 'Images',
+  pdf: 'PDFs',
+  note: 'Notes',
+};
 
 function computeTypeCounts(items) {
   const counts = { all: items.length, image: 0, pdf: 0, note: 0 };
@@ -19,8 +40,10 @@ function computeTypeCounts(items) {
 }
 
 export default function App() {
+  const [activeNav, setActiveNav] = useState('home'); // 'home' | 'all' | 'image' | 'pdf' | 'note' | 'recent' | 'settings'
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState('');
+  const [isRefreshingHealth, setIsRefreshingHealth] = useState(false);
 
   const [vaultItems, setVaultItems] = useState([]);
   const [isLoadingVault, setIsLoadingVault] = useState(true);
@@ -31,12 +54,16 @@ export default function App() {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
-
-  const [vaultOpen, setVaultOpen] = useState(false);
-  const [vaultViewMode, setVaultViewMode] = useState('list');
   const [searchFilter, setSearchFilter] = useState('all');
-  const [vaultFilter, setVaultFilter] = useState('all');
+
+  const [libraryViewMode, setLibraryViewMode] = useState(() =>
+    loadLibraryViewMode()
+  );
+  const [recentAccessedIds, setRecentAccessedIds] = useState(() =>
+    loadRecentAccessedIds()
+  );
   const [selectedItem, setSelectedItem] = useState(null);
+  const [captureModalOpen, setCaptureModalOpen] = useState(false);
 
   const searchRequestSeq = useRef(0);
   const debounceTimer = useRef(null);
@@ -56,7 +83,15 @@ export default function App() {
         setHealth(healthData);
         setHealthError('');
       }
-      setVaultItems(itemsData?.items || []);
+      const loadedItems = itemsData?.items || [];
+      setVaultItems(loadedItems);
+      setRecentAccessedIds((prevIds) => {
+        const pruned = pruneRecentAccessedIds(prevIds, loadedItems);
+        if (pruned.length !== prevIds.length) {
+          saveRecentAccessedIds(pruned);
+        }
+        return pruned;
+      });
     } catch (err) {
       setVaultError(
         err?.message || 'Backend unreachable at http://127.0.0.1:8000.'
@@ -70,16 +105,42 @@ export default function App() {
     loadHealthAndVault();
   }, [loadHealthAndVault]);
 
+  const handleRefreshHealth = useCallback(async () => {
+    if (isRefreshingHealth) return;
+    setIsRefreshingHealth(true);
+    try {
+      const healthData = await fetchHealth();
+      setHealth(healthData);
+      setHealthError('');
+    } catch (err) {
+      setHealthError(err?.message || 'Backend unreachable');
+    } finally {
+      setIsRefreshingHealth(false);
+    }
+  }, [isRefreshingHealth]);
+
   useEffect(() => {
-    if (!vaultOpen) return undefined;
+    if (!captureModalOpen) return undefined;
     function handleKeyDown(event) {
       if (event.key === 'Escape' && !selectedItem) {
-        setVaultOpen(false);
+        setCaptureModalOpen(false);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [vaultOpen, selectedItem]);
+  }, [captureModalOpen, selectedItem]);
+
+  const openInspectorItem = useCallback((item) => {
+    if (!item) return;
+    setSelectedItem(item);
+    if (item.id) {
+      setRecentAccessedIds((prevIds) => {
+        const nextIds = recordRecentAccessedId(prevIds, item.id);
+        saveRecentAccessedIds(nextIds);
+        return nextIds;
+      });
+    }
+  }, []);
 
   const executeSearch = useCallback(async (rawQuery) => {
     const trimmed = (rawQuery || '').trim();
@@ -94,7 +155,6 @@ export default function App() {
 
     const requestId = ++searchRequestSeq.current;
     setActiveQuery(trimmed);
-    setVaultOpen(false);
     setIsSearching(true);
     setSearchError('');
 
@@ -157,6 +217,23 @@ export default function App() {
     setIsSearching(false);
   }
 
+  function handleSelectNav(nextNav) {
+    setActiveNav(nextNav);
+    if (activeQuery || queryInput) {
+      handleClearSearch();
+    }
+  }
+
+  function handleChangeLibraryViewMode(nextMode) {
+    setLibraryViewMode(nextMode);
+    saveLibraryViewMode(nextMode);
+  }
+
+  function handleClearRecentAccessed() {
+    setRecentAccessedIds([]);
+    saveRecentAccessedIds([]);
+  }
+
   useEffect(() => {
     return () => {
       if (debounceTimer.current) {
@@ -183,6 +260,11 @@ export default function App() {
   function handleDeleted(deletedId) {
     setVaultItems((prev) => prev.filter((item) => item.id !== deletedId));
     setSearchResults((prev) => prev.filter((item) => item.id !== deletedId));
+    setRecentAccessedIds((prevIds) => {
+      const nextIds = prevIds.filter((id) => id !== deletedId);
+      saveRecentAccessedIds(nextIds);
+      return nextIds;
+    });
     setHealth((prev) =>
       prev
         ? {
@@ -195,6 +277,7 @@ export default function App() {
   }
 
   const isSearchActive = activeQuery.length > 0;
+  const isLibraryNav = ['all', 'image', 'pdf', 'note'].includes(activeNav);
 
   const searchTypeCounts = useMemo(
     () => computeTypeCounts(searchResults),
@@ -210,136 +293,171 @@ export default function App() {
     return searchResults.filter((item) => item.file_type === searchFilter);
   }, [searchResults, searchFilter]);
 
-  const displayedVaultItems = useMemo(() => {
-    if (vaultFilter === 'all') return vaultItems;
-    return vaultItems.filter((item) => item.file_type === vaultFilter);
-  }, [vaultItems, vaultFilter]);
+  const displayedLibraryItems = useMemo(() => {
+    if (!isLibraryNav || activeNav === 'all') return vaultItems;
+    return vaultItems.filter((item) => item.file_type === activeNav);
+  }, [vaultItems, isLibraryNav, activeNav]);
+
+  const recentAccessedItems = useMemo(
+    () => resolveRecentAccessedItems(recentAccessedIds, vaultItems, 8),
+    [recentAccessedIds, vaultItems]
+  );
 
   const quickQueries = useMemo(
     () => deriveQuickQueries(vaultItems, 4),
     [vaultItems]
   );
 
+  const showHomeView = !isSearchActive && activeNav === 'home';
+
   return (
-    <div id="top" className="min-h-screen bg-[#F6F4EE] text-[#181715]">
-      <SearchHeader
-        queryInput={queryInput}
-        onQueryInputChange={handleQueryInputChange}
-        onSubmitSearch={handleSubmitSearch}
-        onClearSearch={handleClearSearch}
+    <div id="top" className="min-h-screen bg-[#F6F4EE] text-[#1C1B18] md:flex">
+      {/* Desktop Sidebar & Tablet Rail */}
+      <DesktopAndTabletSidebar
+        activeNav={activeNav}
         isSearchActive={isSearchActive}
-        isSearching={isSearching}
-        totalCount={vaultItems.length}
+        typeCounts={vaultTypeCounts}
         health={health}
         healthError={healthError}
-        vaultOpen={vaultOpen}
-        onToggleVault={() => setVaultOpen((open) => !open)}
+        onSelectNav={handleSelectNav}
+        onOpenCapture={() => setCaptureModalOpen(true)}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        {isSearchActive ? (
-          <div className="mx-auto max-w-3xl">
-            <VaultList
-              mode="search"
-              items={displayedSearchResults}
-              totalVaultCount={vaultItems.length}
-              typeCounts={searchTypeCounts}
-              activeTypeFilter={searchFilter}
-              onChangeTypeFilter={setSearchFilter}
-              onResetTypeFilter={() => setSearchFilter('all')}
-              isSearchActive
-              activeQuery={activeQuery}
-              isLoading={isSearching && searchResults.length === 0}
-              error={searchError}
-              onClearSearch={handleClearSearch}
-              onSelectItem={setSelectedItem}
-              selectedId={selectedItem?.id || null}
-              unfilteredSearchCount={searchResults.length}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-7">
-              <IngestPanel
-                onIngested={handleIngested}
-                onInspectItem={setSelectedItem}
-              />
-            </div>
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile Top & Bottom Navigation */}
+        <MobileNavShell
+          activeNav={activeNav}
+          isSearchActive={isSearchActive}
+          typeCounts={vaultTypeCounts}
+          health={health}
+          healthError={healthError}
+          onSelectNav={handleSelectNav}
+          onOpenCapture={() => setCaptureModalOpen(true)}
+        />
 
-            <div className="min-w-0 lg:col-span-5">
-              <RecentStrip
-                items={vaultItems}
-                totalCount={vaultItems.length}
-                typeCounts={vaultTypeCounts}
-                quickQueries={quickQueries}
-                health={health}
-                healthError={healthError}
-                isLoading={isLoadingVault}
-                onSelectItem={setSelectedItem}
-                onOpenVault={() => setVaultOpen(true)}
-                onQuickSearch={handleQuickSearch}
-              />
-            </div>
-          </div>
+        {/* Compact Top Command Search Bar (Search view & non-Home views) */}
+        {!showHomeView && (
+          <SearchHeader
+            queryInput={queryInput}
+            onQueryInputChange={handleQueryInputChange}
+            onSubmitSearch={handleSubmitSearch}
+            onClearSearch={handleClearSearch}
+            isSearchActive={isSearchActive}
+            isSearching={isSearching}
+            enableShortcut={!captureModalOpen && !selectedItem}
+            onBackHome={() => handleSelectNav('home')}
+          />
         )}
-      </main>
 
-      {/* On-Demand All Files Drawer / Sheet */}
-      {vaultOpen && (
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10 lg:px-8">
+          {isSearchActive ? (
+            <div className="mx-auto max-w-3xl">
+              <VaultList
+                mode="search"
+                items={displayedSearchResults}
+                totalVaultCount={vaultItems.length}
+                typeCounts={searchTypeCounts}
+                activeTypeFilter={searchFilter}
+                onChangeTypeFilter={setSearchFilter}
+                onResetTypeFilter={() => setSearchFilter('all')}
+                isSearchActive
+                activeQuery={activeQuery}
+                isLoading={isSearching && searchResults.length === 0}
+                error={searchError}
+                onClearSearch={handleClearSearch}
+                onSelectItem={openInspectorItem}
+                selectedId={selectedItem?.id || null}
+                unfilteredSearchCount={searchResults.length}
+              />
+            </div>
+          ) : activeNav === 'home' ? (
+            <HomeWorkspace
+              queryInput={queryInput}
+              onQueryInputChange={handleQueryInputChange}
+              onSubmitSearch={handleSubmitSearch}
+              onClearSearch={handleClearSearch}
+              isSearching={isSearching}
+              quickQueries={quickQueries}
+              vaultItems={vaultItems}
+              recentAccessedItems={recentAccessedItems}
+              typeCounts={vaultTypeCounts}
+              health={health}
+              healthError={healthError}
+              isLoadingVault={isLoadingVault}
+              enableGlobalPaste={!captureModalOpen && !selectedItem}
+              onIngested={handleIngested}
+              onSelectItem={openInspectorItem}
+              onNavigate={handleSelectNav}
+              onQuickSearch={handleQuickSearch}
+            />
+          ) : activeNav === 'recent' ? (
+            <RecentView
+              recentlyAddedItems={vaultItems}
+              recentlyAccessedItems={recentAccessedItems}
+              totalCount={vaultItems.length}
+              onSelectItem={openInspectorItem}
+              onClearAccessed={handleClearRecentAccessed}
+              onOpenAllFiles={() => handleSelectNav('all')}
+            />
+          ) : activeNav === 'settings' ? (
+            <SettingsView
+              health={health}
+              healthError={healthError}
+              totalCount={vaultItems.length}
+              libraryViewMode={libraryViewMode}
+              onChangeLibraryViewMode={handleChangeLibraryViewMode}
+              recentAccessedCount={recentAccessedItems.length}
+              onClearRecentAccessed={handleClearRecentAccessed}
+              onRefreshStatus={handleRefreshHealth}
+              isRefreshing={isRefreshingHealth}
+            />
+          ) : (
+            <VaultList
+              mode="vault"
+              libraryTitle={LIBRARY_TITLES[activeNav] || 'All Files'}
+              viewMode={libraryViewMode}
+              onChangeViewMode={handleChangeLibraryViewMode}
+              items={displayedLibraryItems}
+              totalVaultCount={vaultItems.length}
+              typeCounts={vaultTypeCounts}
+              activeTypeFilter={activeNav}
+              onChangeTypeFilter={(filterId) => handleSelectNav(filterId)}
+              onResetTypeFilter={() => handleSelectNav('all')}
+              isSearchActive={false}
+              activeQuery=""
+              isLoading={isLoadingVault}
+              error={vaultError}
+              onClearSearch={handleClearSearch}
+              onSelectItem={openInspectorItem}
+              selectedId={selectedItem?.id || null}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Quick Capture Modal (+ Capture CTA from any screen) */}
+      {captureModalOpen && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#181715]/30 backdrop-blur-[2px]"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#1C1B18]/35 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
-          aria-label="All files"
+          aria-label="Capture dialog"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setVaultOpen(false);
+              setCaptureModalOpen(false);
             }
           }}
         >
-          <aside className="flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-[#DFD9CD] bg-[#F6F4EE] shadow-2xl md:rounded-l-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-[#E3DDD0] bg-[#FAF8F3] px-5 py-3.5">
-              <div className="flex items-baseline gap-2">
-                <h2 className="font-serif text-xl font-medium text-[#181715]">
-                  All Files
-                </h2>
-                <span className="rounded-full bg-[#EFECE4] px-2 py-0.5 font-mono text-xs tabular-nums text-[#57534B]">
-                  {vaultItems.length}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setVaultOpen(false)}
-                aria-label="Close all files"
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#57534B] shadow-[0_1px_2px_rgba(24,23,21,0.04)] transition-all duration-150 hover:border-[#181715] hover:text-[#181715]"
-              >
-                <X className="h-3.5 w-3.5" />
-                Close
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-              <VaultList
-                mode="vault"
-                viewMode={vaultViewMode}
-                onChangeViewMode={setVaultViewMode}
-                items={displayedVaultItems}
-                totalVaultCount={vaultItems.length}
-                typeCounts={vaultTypeCounts}
-                activeTypeFilter={vaultFilter}
-                onChangeTypeFilter={setVaultFilter}
-                onResetTypeFilter={() => setVaultFilter('all')}
-                isSearchActive={false}
-                activeQuery=""
-                isLoading={isLoadingVault}
-                error={vaultError}
-                onClearSearch={handleClearSearch}
-                onSelectItem={setSelectedItem}
-                selectedId={selectedItem?.id || null}
-              />
-            </div>
-          </aside>
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl shadow-2xl">
+            <IngestPanel
+              title="Capture"
+              enableGlobalPaste={!selectedItem}
+              onIngested={handleIngested}
+              onInspectItem={openInspectorItem}
+              onClose={() => setCaptureModalOpen(false)}
+            />
+          </div>
         </div>
       )}
 
