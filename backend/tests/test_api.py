@@ -17,6 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
 from config import Settings  # noqa: E402
 from extractors import OCREngine, prepare_image_array  # noqa: E402
 from main import create_app  # noqa: E402
+from scripts.eval_retrieval import EVAL_DOCUMENTS, EVAL_QUERIES, run_evaluation  # noqa: E402
 from scripts.seed_demo import DEMO_ITEMS, seed_via_post, seed_via_store  # noqa: E402
 from store import EmbeddingService, RerankerService  # noqa: E402
 
@@ -882,3 +883,23 @@ def test_reranker_graceful_fallback_when_unavailable_or_disabled(
     flaky_reranker = RerankerService(enabled=True)
     flaky_reranker._model = FlakyModel()
     assert flaky_reranker.score_pairs("q", ["passage"]) is None
+
+
+def test_eval_retrieval_harness_runs_in_isolated_temp_store():
+    """Verify eval_retrieval.run_evaluation executes cleanly and reports valid metric ranges."""
+    summary = run_evaluation(
+        embedder=DeterministicTestEmbedder(),
+        reranker=RerankerService(enabled=False),
+        limit=6,
+    )
+    assert summary["documents_indexed"] == len(EVAL_DOCUMENTS)
+    assert summary["chunks_indexed"] >= len(EVAL_DOCUMENTS)
+    assert summary["queries_evaluated"] == len(EVAL_QUERIES)
+
+    metrics = summary["metrics"]
+    assert 0.0 <= metrics["hit_at_1"] <= 1.0
+    assert 0.0 <= metrics["hit_at_3"] <= 1.0
+    assert metrics["hit_at_1"] <= metrics["hit_at_3"]
+    assert 0.0 <= metrics["mrr"] <= 1.0
+    assert metrics["latency_p50_ms"] >= 0.0
+    assert metrics["latency_p95_ms"] >= metrics["latency_p50_ms"]

@@ -74,6 +74,14 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Display `Rerank` alongside `RRF`, `Semantic`, `BM25`, and `Page N` in `frontend/src/components/VaultList.jsx` and `frontend/src/components/DetailInspector.jsx`.
 - [x] Update `README.md` with updated Mermaid diagram, hybrid retrieval + reranking summary, and API reference.
 - [x] Verified `pytest -v tests/test_api.py` (`13 passed in 13.91s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.60s`).
+- [x] Committed as `feat(retrieval): add cross-encoder reranking stage to search pipeline`.
+
+## Retrieval Step 3: Evaluation Harness & Latency Benchmark
+- [x] Create isolated benchmark harness `snaprecall/backend/scripts/eval_retrieval.py` (`tempfile.TemporaryDirectory`, `8` curated documents / `10` chunks, `10` labeled queries covering exact codes, multi-page PDF page citations, and semantic paraphrases, supporting `--rerank`, `--limit`, and `--json`).
+- [x] Add `test_eval_retrieval_harness_runs_in_isolated_temp_store` to `backend/tests/test_api.py`.
+- [x] Measured benchmark via `python scripts/eval_retrieval.py` (`all-MiniLM-L6-v2` + `BM25Okapi` RRF): `Hit@1 = 100.0%`, `Hit@3 = 100.0%`, `MRR = 1.0000`, `Page@1 = 100.0%`, `p50 = 12.44 ms`, `p95 = 13.19 ms` (`11.84 ms` / `12.92 ms` in `--json` run).
+- [x] Documented evaluation commands and measured metrics in `snaprecall/README.md`.
+- [x] Verified `pytest -v tests/test_api.py` (`14 passed in 13.98s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.58s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

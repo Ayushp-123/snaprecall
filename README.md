@@ -79,7 +79,8 @@ snaprecall/
 │   ├── requirements.txt       # Runtime Python dependencies
 │   ├── requirements-dev.txt   # Runtime + pytest/httpx test dependencies
 │   ├── scripts/
-│   │   └── seed_demo.py       # Idempotent demo seed script (API or direct store)
+│   │   ├── seed_demo.py       # Idempotent demo seed script (API or direct store)
+│   │   └── eval_retrieval.py  # Isolated Hit@1, Hit@3, MRR & p50/p95 latency benchmark
 │   ├── tests/
 │   │   └── test_api.py        # FastAPI, SHA-256, seeding, and real OCR/MiniLM/ChromaDB tests
 │   ├── uploads/               # Stored source files served at /files (auto-created, gitignored)
@@ -155,6 +156,23 @@ To seed realistic sample items (train/travel pass, Wi-Fi setup, FastAPI snippet,
 python scripts/seed_demo.py
 ```
 > The script automatically uses the running API at `http://127.0.0.1:8000` (skipping `409` duplicates cleanly) or falls back to the local ChromaDB store if the server is stopped.
+
+### Retrieval Evaluation & Latency
+Run the self-contained evaluation harness in an isolated temporary directory (`tempfile.TemporaryDirectory`, leaving `uploads/` and `chroma_db/` untouched):
+```powershell
+python scripts/eval_retrieval.py
+python scripts/eval_retrieval.py --json
+```
+
+Latest measured benchmark across `8` documents (`10` chunks, `10` labeled queries spanning exact error/ID tokens, multi-page PDF citations, and semantic paraphrases using `all-MiniLM-L6-v2` + `BM25Okapi` RRF):
+
+| Metric | Measured Result |
+| --- | --- |
+| `Hit@1` | `100.0%` (`1.0000`) |
+| `Hit@3` | `100.0%` (`1.0000`) |
+| `MRR` | `1.0000` |
+| `Page@1` (multi-page PDF citations) | `100.0%` (`2/2`) |
+| Query Latency (`p50` / `p95`) | `12.44 ms` / `13.19 ms` (`11.84 ms` / `12.92 ms` JSON run) |
 
 > **First-run note:** On initial startup, `sentence-transformers` downloads `all-MiniLM-L6-v2` (~90 MB) and `RapidOCR` downloads its lightweight ONNX OCR models into your local cache. Subsequent runs work offline.
 
