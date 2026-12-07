@@ -62,7 +62,6 @@ export default function DetailInspector({
     ? deriveHighlightTerms(item.matched_terms, activeQuery)
     : [];
   const fullText = item.full_text || '';
-  const lineCount = fullText ? fullText.split('\n').length : 0;
 
   async function handleCopyText() {
     if (!fullText) return;
@@ -71,7 +70,7 @@ export default function DetailInspector({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard API unavailable in non-secure context; ignore silently.
+      // Clipboard unavailable.
     }
   }
 
@@ -101,8 +100,8 @@ export default function DetailInspector({
       }}
     >
       <aside className="flex h-full w-full max-w-2xl flex-col border-l border-[#DFD9CD] bg-[#FFFFFF]">
-        {/* Sticky Drawer Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#DFD9CD] bg-[#FAF9F5] px-5 py-4">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-[#DFD9CD] bg-[#FAF9F5] px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="border border-[#CFC8B9] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
@@ -118,7 +117,7 @@ export default function DetailInspector({
               </span>
             </div>
             <h2
-              className="mt-1.5 break-words font-serif text-2xl font-medium leading-snug text-[#181715]"
+              className="mt-1.5 break-words font-serif text-xl font-medium leading-snug text-[#181715]"
               title={item.filename}
             >
               {item.filename}
@@ -132,13 +131,13 @@ export default function DetailInspector({
               rel="noreferrer"
               className="inline-flex h-8 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715]"
             >
-              <span>Open file</span>
+              <span>Open</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close detail inspector"
+              aria-label="Close inspector"
               className="flex h-8 w-8 items-center justify-center border border-[#CFC8B9] bg-[#FFFFFF] text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
             >
               <X className="h-4 w-4" />
@@ -146,12 +145,12 @@ export default function DetailInspector({
           </div>
         </div>
 
-        {/* Scrollable Inspector Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        {/* Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {hasSearchScores && (
-            <div className="flex flex-wrap items-center gap-2 border border-[#DFD9CD] bg-[#FAF9F5] px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
+            <div className="flex flex-wrap items-center gap-2 border border-[#DFD9CD] bg-[#FAF9F5] px-3 py-2 font-mono text-[11px] tabular-nums">
               <span className="font-medium text-[#B84323]">
-                {Math.round((item.score || 0) * 100)}% match
+                {Math.round((item.score || 0) * 100)}%
               </span>
               {typeof item.rerank_score === 'number' && (
                 <>
@@ -185,63 +184,43 @@ export default function DetailInspector({
               {item.matched_page > 0 && (
                 <>
                   <span className="text-[#DFD9CD]">|</span>
-                  <span className="text-[#181715]">
-                    Matched Page {item.matched_page}
-                  </span>
+                  <span className="text-[#181715]">Page {item.matched_page}</span>
                 </>
               )}
             </div>
           )}
 
-          {/* Primary Source Preview */}
-          <div>
-            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
-              Source Preview
-            </p>
-            {item.file_type === 'image' ? (
-              <div className="border border-[#DFD9CD] bg-[#EFECE4] p-3">
-                <a
-                  href={fileHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Open full-resolution screenshot in new tab"
-                  className="block"
-                >
-                  <img
-                    src={fileHref}
-                    alt={item.filename}
-                    className="mx-auto max-h-[420px] w-auto max-w-full object-contain border border-[#DFD9CD] bg-white"
-                  />
-                </a>
-              </div>
-            ) : item.file_type === 'pdf' ? (
-              <div className="border border-[#DFD9CD] bg-[#EFECE4]">
-                <iframe
-                  src={pdfHref}
-                  title={`PDF preview: ${item.filename}`}
-                  className="h-[360px] w-full bg-white"
+          {/* Source Preview */}
+          {item.file_type === 'image' ? (
+            <div className="border border-[#DFD9CD] bg-[#EFECE4] p-2.5">
+              <a
+                href={fileHref}
+                target="_blank"
+                rel="noreferrer"
+                className="block"
+              >
+                <img
+                  src={fileHref}
+                  alt={item.filename}
+                  className="mx-auto max-h-[380px] w-auto max-w-full border border-[#DFD9CD] bg-white object-contain"
                 />
-              </div>
-            ) : (
-              <div className="border border-[#DFD9CD] bg-[#FAF9F5] px-4 py-3 font-mono text-xs text-[#57534B]">
-                Plain-text / Markdown source stored locally at{' '}
-                <a
-                  href={fileHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#B84323] underline underline-offset-2"
-                >
-                  {item.file_url}
-                </a>
-              </div>
-            )}
-          </div>
+              </a>
+            </div>
+          ) : item.file_type === 'pdf' ? (
+            <div className="border border-[#DFD9CD] bg-[#EFECE4]">
+              <iframe
+                src={pdfHref}
+                title={item.filename}
+                className="h-[340px] w-full bg-white"
+              />
+            </div>
+          ) : null}
 
-          {/* User Context Note */}
+          {/* Context Note */}
           {item.note && (
-            <div className="border border-[#DFD9CD] bg-[#EFECE4]/60 p-4">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
-                Context Note
+            <div className="border border-[#DFD9CD] bg-[#EFECE4]/60 p-3.5">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#878176]">
+                Context
               </p>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#181715]">
                 <HighlightText text={item.note} terms={highlightTerms} />
@@ -249,34 +228,28 @@ export default function DetailInspector({
             </div>
           )}
 
-          {/* Full Extracted Text */}
+          {/* Extracted Text */}
           <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
-                  Extracted Text ({item.file_type === 'image' ? 'RapidOCR' : item.file_type === 'pdf' ? 'pypdf' : 'UTF-8'})
-                </p>
-                <p className="font-mono text-[11px] tabular-nums text-[#878176]">
-                  {fullText.length} chars · {lineCount}{' '}
-                  {lineCount === 1 ? 'line' : 'lines'}
-                </p>
-              </div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#878176]">
+                Extracted Text ({fullText.length} chars)
+              </span>
 
               {fullText && (
                 <button
                   type="button"
                   onClick={handleCopyText}
-                  className="inline-flex h-8 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
+                  className="inline-flex h-7 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-2 text-xs font-medium text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
                 >
                   {copied ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#256B4E]" />
+                      <Check className="h-3 w-3 text-[#256B4E]" />
                       Copied
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy text
+                      <Copy className="h-3 w-3" />
+                      Copy
                     </>
                   )}
                 </button>
@@ -284,64 +257,51 @@ export default function DetailInspector({
             </div>
 
             {fullText ? (
-              <pre className="max-h-[380px] overflow-auto whitespace-pre-wrap break-words border border-[#DFD9CD] bg-[#FAF9F5] p-4 font-mono text-xs leading-relaxed text-[#181715]">
+              <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-words border border-[#DFD9CD] bg-[#FAF9F5] p-3.5 font-mono text-xs leading-relaxed text-[#181715]">
                 <HighlightText text={fullText} terms={highlightTerms} />
               </pre>
             ) : (
-              <div className="border border-dashed border-[#DFD9CD] bg-[#FAF9F5] p-4 text-xs italic text-[#878176]">
-                No text was extracted from this file; this item is indexed using your context note.
-              </div>
+              <p className="border border-dashed border-[#DFD9CD] bg-[#FAF9F5] p-3 text-xs italic text-[#878176]">
+                Indexed from context note.
+              </p>
             )}
-          </div>
-
-          {/* Technical Metadata */}
-          <div className="grid grid-cols-1 gap-2 border-t border-[#EFECE4] pt-4 font-mono text-[11px] text-[#878176] sm:grid-cols-2">
-            <div className="truncate" title={item.id}>
-              <span className="text-[#57534B]">ID:</span> {item.id}
-            </div>
-            <div className="truncate" title={item.stored_filename}>
-              <span className="text-[#57534B]">Stored:</span> {item.stored_filename}
-            </div>
           </div>
         </div>
 
-        {/* Sticky Footer with Confirmed Delete */}
-        <div className="border-t border-[#DFD9CD] bg-[#FAF9F5] px-5 py-3.5">
+        {/* Footer */}
+        <div className="border-t border-[#DFD9CD] bg-[#FAF9F5] px-5 py-3">
           {deleteError && (
             <div
               role="alert"
-              className="mb-3 border border-[#E5A999] bg-[#FBF1EE] px-3 py-2 text-xs text-[#8F2D13]"
+              className="mb-2.5 border border-[#E5A999] bg-[#FBF1EE] px-3 py-2 text-xs text-[#8F2D13]"
             >
               {deleteError}
             </div>
           )}
 
           {!confirmingDelete ? (
-            <div className="flex items-center justify-between gap-4">
-              <span className="font-mono text-[11px] text-[#878176]">
-                Stored locally in ChromaDB &amp; uploads/
-              </span>
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
-                className="inline-flex h-9 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#8F2D13] transition-colors hover:border-[#B84323] hover:bg-[#FBF1EE]"
+                className="inline-flex h-8 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#8F2D13] transition-colors hover:border-[#B84323] hover:bg-[#FBF1EE]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete item
+                Delete
               </button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#E5A999] bg-[#FBF1EE] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border border-[#E5A999] bg-[#FBF1EE] px-3 py-2">
               <div className="flex items-center gap-2 text-xs font-medium text-[#8F2D13]">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>Permanently delete this entry and unreferenced file?</span>
+                <span>Delete this item permanently?</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(false)}
                   disabled={isDeleting}
-                  className="h-8 border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#57534B] hover:border-[#181715] hover:text-[#181715]"
+                  className="h-7 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#57534B] hover:border-[#181715] hover:text-[#181715]"
                 >
                   Cancel
                 </button>
@@ -349,15 +309,15 @@ export default function DetailInspector({
                   type="button"
                   onClick={handleConfirmDelete}
                   disabled={isDeleting}
-                  className="inline-flex h-8 items-center gap-1.5 border border-[#B84323] bg-[#B84323] px-3 text-xs font-medium text-white hover:bg-[#9D361A] disabled:opacity-60"
+                  className="inline-flex h-7 items-center gap-1.5 border border-[#B84323] bg-[#B84323] px-2.5 text-xs font-medium text-white hover:bg-[#9D361A] disabled:opacity-60"
                 >
                   {isDeleting ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Deleting...
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Deleting
                     </>
                   ) : (
-                    'Confirm delete'
+                    'Confirm'
                   )}
                 </button>
               </div>

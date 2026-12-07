@@ -20,7 +20,6 @@ import {
   detectCaptureKind,
   formatBatchSummary,
   formatBytes,
-  formatTimestamp,
 } from '../utils/format';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.md';
@@ -76,7 +75,7 @@ function StatusBadge({ status }) {
     return (
       <span className="inline-flex items-center gap-1 border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 font-mono text-[10px] text-[#B84323]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
-        Indexing...
+        Indexing
       </span>
     );
   }
@@ -118,73 +117,35 @@ function DuplicateConflictBox({
 }) {
   if (!record) return null;
 
-  if (compact) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 border border-[#D8B98B] bg-[#FDF7EC] px-2.5 py-1.5 text-[11px] text-[#4D3818]">
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-[10px]"
-          title={record.filename}
-        >
-          Matches: {record.filename}
-        </span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {onInspectItem && (
-            <button
-              type="button"
-              onClick={() => onInspectItem(record)}
-              className="border border-[#CFC8B9] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-medium text-[#181715] hover:border-[#181715]"
-            >
-              Inspect
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={onForceSave}
-            className="border border-[#B84323] bg-[#B84323] px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-[#9D361A] disabled:opacity-60"
-          >
-            Save anyway
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div
       role="status"
-      className="space-y-2 border border-[#D8B98B] bg-[#FDF7EC] p-2.5 text-xs text-[#4D3818]"
+      className={`flex flex-wrap items-center justify-between gap-2 border border-[#D8B98B] bg-[#FDF7EC] text-[#4D3818] ${
+        compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3 py-2 text-xs'
+      }`}
     >
-      <div className="flex items-start gap-2">
-        <CopyCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B84323]" />
-        <div className="min-w-0 flex-1">
-          <p className="font-medium text-[#181715]">
-            Already in vault (exact SHA-256 match)
-          </p>
-          <p
-            className="mt-0.5 truncate font-mono text-[11px] text-[#57534B]"
-            title={record.filename}
-          >
-            {record.filename} · {formatTimestamp(record.created_at)}
-          </p>
-        </div>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <CopyCheck className="h-3.5 w-3.5 shrink-0 text-[#B84323]" />
+        <span className="truncate font-mono text-[11px]" title={record.filename}>
+          Duplicate: {record.filename}
+        </span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         {onInspectItem && (
           <button
             type="button"
             onClick={() => onInspectItem(record)}
-            className="inline-flex h-7 items-center gap-1 border border-[#CFC8B9] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#181715] hover:border-[#181715]"
+            className="inline-flex h-6 items-center gap-1 border border-[#CFC8B9] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#181715] hover:border-[#181715]"
           >
             <Eye className="h-3 w-3" aria-hidden="true" />
-            Inspect existing
+            Inspect
           </button>
         )}
         <button
           type="button"
           disabled={disabled}
           onClick={onForceSave}
-          className="inline-flex h-7 items-center border border-[#B84323] bg-[#B84323] px-2 text-[11px] font-medium text-white hover:bg-[#9D361A] disabled:opacity-60"
+          className="inline-flex h-6 items-center border border-[#B84323] bg-[#B84323] px-2 text-[11px] font-medium text-white hover:bg-[#9D361A] disabled:opacity-60"
         >
           Save anyway
         </button>
@@ -193,12 +154,7 @@ function DuplicateConflictBox({
   );
 }
 
-export default function IngestPanel({
-  onIngested,
-  onInspectItem,
-  onCloseModal,
-  isModal = false,
-}) {
+export default function IngestPanel({ onIngested, onInspectItem }) {
   const fileInputId = useId();
   const noteTitleId = useId();
   const noteContentId = useId();
@@ -408,9 +364,7 @@ export default function IngestPanel({
             errorCount += 1;
             updateQueueEntry(entry.id, {
               status: 'error',
-              error:
-                err?.message ||
-                'Unable to ingest this file. Check file format and content.',
+              error: err?.message || 'Could not index file.',
             });
           }
         }
@@ -435,9 +389,6 @@ export default function IngestPanel({
       ) {
         setNote('');
         setSuccessRecord(lastCreated);
-        if (isModal && onCloseModal) {
-          onCloseModal();
-        }
       } else if (duplicateCount === 0 && errorCount === 0) {
         setNote('');
         setBatchSummary({
@@ -449,9 +400,6 @@ export default function IngestPanel({
           }),
           hasIssues: false,
         });
-        if (isModal && onCloseModal) {
-          onCloseModal();
-        }
       } else if (itemsToProcess.length > 1) {
         setBatchSummary({
           text: formatBatchSummary({
@@ -497,7 +445,7 @@ export default function IngestPanel({
     } catch (err) {
       updateQueueEntry(entryId, {
         status: 'error',
-        error: err?.message || 'Unable to save duplicate file.',
+        error: err?.message || 'Could not save file.',
       });
     } finally {
       setBatchProgress(null);
@@ -523,16 +471,11 @@ export default function IngestPanel({
       setNote('');
       setSuccessRecord(created);
       onIngested?.(created);
-      if (isModal && onCloseModal) {
-        onCloseModal();
-      }
     } catch (err) {
       if (err?.status === 409 && err?.duplicateOf) {
         setNoteDuplicateConflict(err.duplicateOf);
       } else {
-        setErrorMessage(
-          err?.message || 'Unable to save note. Check content and try again.'
-        );
+        setErrorMessage(err?.message || 'Could not save note.');
       }
     } finally {
       setIsSubmitting(false);
@@ -556,47 +499,20 @@ export default function IngestPanel({
     isSubmitting ||
     (captureMode === 'file' ? actionableCount === 0 : !noteContent.trim());
 
-  let fileButtonLabel = 'Index to Vault';
-  if (actionableCount >= 2) {
-    fileButtonLabel = `Index ${actionableCount} Items to Vault`;
-  } else if (actionableCount === 1 && queuedFiles.length > 1) {
-    fileButtonLabel = 'Index 1 Item to Vault';
-  }
+  const fileButtonLabel =
+    actionableCount >= 2 ? `Index (${actionableCount})` : 'Index';
 
   return (
     <section
       ref={sectionRef}
-      aria-label="Capture and index document"
-      className={`border border-[#DFD9CD] bg-[#FFFFFF] ${isModal ? 'p-5' : 'p-4'}`}
+      aria-label="Capture"
+      className="border border-[#DFD9CD] bg-[#FFFFFF] p-4 sm:p-5"
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[#EFECE4] pb-2.5">
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
-            01 / Capture to Vault
-          </p>
-          <h2 className="font-serif text-lg font-medium text-[#181715]">
-            {captureMode === 'file'
-              ? 'Index Screenshots, PDFs, or Files'
-              : 'Save Quick Note or Link'}
-          </h2>
-        </div>
-        {isModal && onCloseModal && (
-          <button
-            type="button"
-            onClick={onCloseModal}
-            aria-label="Close capture dialog"
-            className="flex h-7 w-7 items-center justify-center border border-[#DFD9CD] text-[#57534B] hover:border-[#181715] hover:text-[#181715]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Mode Switcher */}
+      {/* Compact Mode Switcher */}
       <div
         role="tablist"
         aria-label="Capture mode"
-        className="mb-3.5 grid grid-cols-2 border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
+        className="mb-4 grid grid-cols-2 border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
       >
         <button
           type="button"
@@ -611,7 +527,7 @@ export default function IngestPanel({
           }`}
         >
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>File / Screenshot</span>
+          <span>File</span>
         </button>
 
         <button
@@ -627,7 +543,7 @@ export default function IngestPanel({
           }`}
         >
           <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Quick Note / Link</span>
+          <span>Note</span>
         </button>
       </div>
 
@@ -651,7 +567,7 @@ export default function IngestPanel({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-6 text-center transition-colors ${
+                className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-8 text-center transition-colors ${
                   isDragging
                     ? 'border-[#B84323] bg-[#FBF1EE]'
                     : 'border-[#C7BFB0] bg-[#FAF9F5] hover:border-[#181715] hover:bg-[#EFECE4]/50'
@@ -664,18 +580,13 @@ export default function IngestPanel({
                   aria-hidden="true"
                 />
                 <span className="text-sm font-medium text-[#181715]">
-                  Drop files,{' '}
+                  Drop or paste (Ctrl+V) ·{' '}
                   <span className="text-[#B84323] underline underline-offset-2">
-                    browse
+                    Browse
                   </span>
-                  , or paste screenshots
                 </span>
-                <span className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[11px] text-[#878176]">
-                  <span>PNG · JPG · WEBP · PDF · TXT · MD</span>
-                  <span aria-hidden="true">·</span>
-                  <kbd className="border border-[#DFD9CD] bg-[#FFFFFF] px-1 py-0.5 text-[10px] text-[#57534B]">
-                    Ctrl+V
-                  </kbd>
+                <span className="mt-1 font-mono text-[11px] text-[#878176]">
+                  PNG · JPG · WEBP · PDF · TXT · MD
                 </span>
               </label>
             ) : (
@@ -687,13 +598,12 @@ export default function IngestPanel({
                   isDragging ? 'border-[#B84323] bg-[#FBF1EE]' : 'border-[#CFC8B9]'
                 }`}
               >
-                {/* Queue Header Bar */}
                 <div className="flex items-center justify-between border-b border-[#EFECE4] bg-[#F4F1EA] px-3 py-1.5">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#57534B]">
                     {queuedFiles.length}{' '}
-                    {queuedFiles.length === 1 ? 'file' : 'files'} queued
+                    {queuedFiles.length === 1 ? 'file' : 'files'}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <label
                       htmlFor={fileInputId}
                       className={`inline-flex items-center gap-1 font-mono text-[10px] font-medium text-[#B84323] ${
@@ -703,7 +613,7 @@ export default function IngestPanel({
                       }`}
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
-                      Add files
+                      Add
                     </label>
                     <button
                       type="button"
@@ -716,7 +626,6 @@ export default function IngestPanel({
                   </div>
                 </div>
 
-                {/* Single-File Rich Preview vs. Multi-File Queue List */}
                 {singleEntry ? (
                   <div className="space-y-2.5 p-3">
                     <div className="flex items-start gap-3">
@@ -775,11 +684,11 @@ export default function IngestPanel({
                   </div>
                 ) : (
                   <ul
-                    aria-label="Queued files for batch indexing"
-                    className="max-h-64 divide-y divide-[#EFECE4] overflow-y-auto"
+                    aria-label="Queued files"
+                    className="max-h-60 divide-y divide-[#EFECE4] overflow-y-auto"
                   >
                     {queuedFiles.map((entry) => (
-                      <li key={entry.id} className="space-y-1.5 px-3 py-2.5">
+                      <li key={entry.id} className="space-y-1.5 px-3 py-2">
                         <div className="flex items-center gap-2.5">
                           <QueueThumbnail entry={entry} compact />
 
@@ -792,12 +701,6 @@ export default function IngestPanel({
                             </p>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#878176]">
                               <span>{formatBytes(entry.file.size)}</span>
-                              {entry.fromClipboard && (
-                                <span className="inline-flex items-center gap-0.5 text-[#B84323]">
-                                  <Clipboard className="h-2.5 w-2.5" aria-hidden="true" />
-                                  Clip
-                                </span>
-                              )}
                               <StatusBadge status={entry.status} />
                             </div>
                           </div>
@@ -840,12 +743,9 @@ export default function IngestPanel({
             <div>
               <label
                 htmlFor={noteTitleId}
-                className="mb-1 flex items-center justify-between text-xs font-medium text-[#57534B]"
+                className="mb-1 block text-xs font-medium text-[#57534B]"
               >
-                <span>Title (optional)</span>
-                <span className="font-mono text-[10px] text-[#878176]">
-                  auto if blank
-                </span>
+                Title (optional)
               </label>
               <input
                 id={noteTitleId}
@@ -856,7 +756,7 @@ export default function IngestPanel({
                   setNoteDuplicateConflict(null);
                 }}
                 disabled={isSubmitting}
-                placeholder="e.g. Postgres pool tuning, ChromaDB guide..."
+                placeholder="Title"
                 className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
               />
             </div>
@@ -864,12 +764,9 @@ export default function IngestPanel({
             <div>
               <label
                 htmlFor={noteContentId}
-                className="mb-1 flex items-center justify-between text-xs font-medium text-[#57534B]"
+                className="mb-1 block text-xs font-medium text-[#57534B]"
               >
-                <span>Note or URL</span>
-                <span className="font-mono text-[10px] text-[#878176]">
-                  saved as .md
-                </span>
+                Note or URL
               </label>
               <textarea
                 id={noteContentId}
@@ -880,38 +777,33 @@ export default function IngestPanel({
                   setNoteDuplicateConflict(null);
                 }}
                 disabled={isSubmitting}
-                placeholder="Paste a URL, terminal command, snippet, or quick note..."
+                placeholder="Paste note or URL..."
                 className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
               />
             </div>
           </div>
         )}
 
-        {/* Context Note */}
+        {/* Context Field */}
         <div>
           <label
             htmlFor={noteInputId}
-            className="mb-1.5 flex items-center justify-between text-xs font-medium text-[#57534B]"
+            className="mb-1 block text-xs font-medium text-[#57534B]"
           >
-            <span>Context note (optional)</span>
-            <span className="font-mono text-[10px] text-[#878176]">
-              {captureMode === 'file' && queuedFiles.length > 1
-                ? 'applied to batch'
-                : 'improves recall'}
-            </span>
+            Context (optional)
           </label>
           <textarea
             id={noteInputId}
-            rows={captureMode === 'note' ? 2 : 3}
+            rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={isSubmitting}
-            placeholder="Why did you save this? Add project context, keywords, or summary..."
+            placeholder="Add context..."
             className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
           />
         </div>
 
-        {/* Quick Note Duplicate Notice (409) */}
+        {/* Quick Note Duplicate Notice */}
         {captureMode === 'note' && noteDuplicateConflict && (
           <DuplicateConflictBox
             record={noteDuplicateConflict}
@@ -921,7 +813,7 @@ export default function IngestPanel({
           />
         )}
 
-        {/* Batch Summary Notice */}
+        {/* Batch Summary */}
         {batchSummary && (
           <div
             role="status"
@@ -936,22 +828,22 @@ export default function IngestPanel({
           </div>
         )}
 
-        {/* Inline Error Feedback */}
+        {/* Error */}
         {errorMessage && (
           <div
             role="alert"
-            className="flex items-start gap-2 border border-[#E5A999] bg-[#FBF1EE] px-3 py-2.5 text-xs leading-relaxed text-[#8F2D13]"
+            className="flex items-start gap-2 border border-[#E5A999] bg-[#FBF1EE] px-3 py-2 text-xs text-[#8F2D13]"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Single-Item Success Feedback */}
+        {/* Single-Item Success */}
         {successRecord && !errorMessage && !batchSummary && !noteDuplicateConflict && (
           <div
             role="status"
-            className="flex items-start gap-2 border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs leading-relaxed text-[#1F563E]"
+            className="flex items-start gap-2 border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs text-[#1F563E]"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="min-w-0 truncate">
@@ -960,7 +852,7 @@ export default function IngestPanel({
           </div>
         )}
 
-        {/* Submit Action */}
+        {/* Submit */}
         <button
           type="submit"
           disabled={submitDisabled}
@@ -971,14 +863,14 @@ export default function IngestPanel({
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               {captureMode === 'file'
                 ? batchProgress && batchProgress.total > 1
-                  ? `Indexing ${batchProgress.current} of ${batchProgress.total}...`
-                  : 'Extracting & embedding locally...'
-                : 'Embedding & saving note...'}
+                  ? `Indexing ${batchProgress.current} / ${batchProgress.total}...`
+                  : 'Indexing...'
+                : 'Saving...'}
             </>
           ) : captureMode === 'file' ? (
             fileButtonLabel
           ) : (
-            'Save Note to Vault'
+            'Save'
           )}
         </button>
       </form>

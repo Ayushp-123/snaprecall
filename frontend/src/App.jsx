@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HardDrive } from 'lucide-react';
+import { X } from 'lucide-react';
 import { fetchHealth, fetchItems, searchItems } from './api';
 import DetailInspector from './components/DetailInspector';
 import IngestPanel from './components/IngestPanel';
 import SearchHeader from './components/SearchHeader';
 import VaultList from './components/VaultList';
+
+function computeTypeCounts(items) {
+  const counts = { all: items.length, image: 0, pdf: 0, note: 0 };
+  for (const item of items) {
+    if (item.file_type === 'image') counts.image += 1;
+    else if (item.file_type === 'pdf') counts.pdf += 1;
+    else counts.note += 1;
+  }
+  return counts;
+}
 
 export default function App() {
   const [health, setHealth] = useState(null);
@@ -20,9 +30,10 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
 
-  const [typeFilter, setTypeFilter] = useState('all');
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [searchFilter, setSearchFilter] = useState('all');
+  const [vaultFilter, setVaultFilter] = useState('all');
   const [selectedItem, setSelectedItem] = useState(null);
-  const [mobileIngestOpen, setMobileIngestOpen] = useState(false);
 
   const searchRequestSeq = useRef(0);
   const debounceTimer = useRef(null);
@@ -45,8 +56,7 @@ export default function App() {
       setVaultItems(itemsData?.items || []);
     } catch (err) {
       setVaultError(
-        err?.message ||
-          'Ensure the FastAPI server is running on http://127.0.0.1:8000.'
+        err?.message || 'Backend unreachable at http://127.0.0.1:8000.'
       );
     } finally {
       setIsLoadingVault(false);
@@ -56,6 +66,17 @@ export default function App() {
   useEffect(() => {
     loadHealthAndVault();
   }, [loadHealthAndVault]);
+
+  useEffect(() => {
+    if (!vaultOpen) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && !selectedItem) {
+        setVaultOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [vaultOpen, selectedItem]);
 
   const executeSearch = useCallback(async (rawQuery) => {
     const trimmed = (rawQuery || '').trim();
@@ -70,6 +91,7 @@ export default function App() {
 
     const requestId = ++searchRequestSeq.current;
     setActiveQuery(trimmed);
+    setVaultOpen(false);
     setIsSearching(true);
     setSearchError('');
 
@@ -120,6 +142,7 @@ export default function App() {
     setActiveQuery('');
     setSearchResults([]);
     setSearchError('');
+    setSearchFilter('all');
     setIsSearching(false);
   }
 
@@ -162,22 +185,24 @@ export default function App() {
 
   const isSearchActive = activeQuery.length > 0;
 
-  const typeCounts = useMemo(() => {
-    const source = isSearchActive ? searchResults : vaultItems;
-    const counts = { all: source.length, image: 0, pdf: 0, note: 0 };
-    for (const item of source) {
-      if (item.file_type === 'image') counts.image += 1;
-      else if (item.file_type === 'pdf') counts.pdf += 1;
-      else counts.note += 1;
-    }
-    return counts;
-  }, [isSearchActive, searchResults, vaultItems]);
+  const searchTypeCounts = useMemo(
+    () => computeTypeCounts(searchResults),
+    [searchResults]
+  );
+  const vaultTypeCounts = useMemo(
+    () => computeTypeCounts(vaultItems),
+    [vaultItems]
+  );
 
-  const displayedItems = useMemo(() => {
-    const source = isSearchActive ? searchResults : vaultItems;
-    if (typeFilter === 'all') return source;
-    return source.filter((item) => item.file_type === typeFilter);
-  }, [isSearchActive, searchResults, vaultItems, typeFilter]);
+  const displayedSearchResults = useMemo(() => {
+    if (searchFilter === 'all') return searchResults;
+    return searchResults.filter((item) => item.file_type === searchFilter);
+  }, [searchResults, searchFilter]);
+
+  const displayedVaultItems = useMemo(() => {
+    if (vaultFilter === 'all') return vaultItems;
+    return vaultItems.filter((item) => item.file_type === vaultFilter);
+  }, [vaultItems, vaultFilter]);
 
   return (
     <div id="top" className="min-h-screen bg-[#F6F4EE] text-[#181715]">
@@ -191,74 +216,95 @@ export default function App() {
         totalCount={vaultItems.length}
         health={health}
         healthError={healthError}
-        onOpenMobileIngest={() => setMobileIngestOpen(true)}
+        vaultOpen={vaultOpen}
+        onToggleVault={() => setVaultOpen((open) => !open)}
       />
 
-      <main className="mx-auto grid max-w-[1400px] grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[350px_1fr] lg:px-8">
-        {/* Left Rail: Capture Desk & Local Index Controls */}
-        <aside className="hidden lg:sticky lg:top-20 lg:block space-y-4">
-          <IngestPanel
-            onIngested={handleIngested}
-            onInspectItem={setSelectedItem}
-          />
-
-          {/* Local-First Privacy Ledger */}
-          <div className="border border-[#DFD9CD] bg-[#EFECE4]/70 px-4 py-3 text-xs text-[#57534B]">
-            <div className="flex items-center gap-2 font-medium text-[#181715]">
-              <HardDrive className="h-3.5 w-3.5 text-[#B84323]" />
-              <span>100% Local Retrieval</span>
-            </div>
-            <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#6E695F]">
-              RapidOCR · pypdf · all-MiniLM-L6-v2 · ChromaDB cosine index
-            </p>
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+        {isSearchActive ? (
+          <div className="mx-auto max-w-3xl">
+            <VaultList
+              mode="search"
+              items={displayedSearchResults}
+              totalVaultCount={vaultItems.length}
+              typeCounts={searchTypeCounts}
+              activeTypeFilter={searchFilter}
+              onChangeTypeFilter={setSearchFilter}
+              onResetTypeFilter={() => setSearchFilter('all')}
+              isSearchActive
+              activeQuery={activeQuery}
+              isLoading={isSearching && searchResults.length === 0}
+              error={searchError}
+              onClearSearch={handleClearSearch}
+              onSelectItem={setSelectedItem}
+              selectedId={selectedItem?.id || null}
+              unfilteredSearchCount={searchResults.length}
+            />
           </div>
-        </aside>
-
-        {/* Main Workspace Stream */}
-        <section className="min-w-0">
-          <VaultList
-            items={displayedItems}
-            totalVaultCount={vaultItems.length}
-            typeCounts={typeCounts}
-            activeTypeFilter={typeFilter}
-            onChangeTypeFilter={setTypeFilter}
-            onResetTypeFilter={() => setTypeFilter('all')}
-            isSearchActive={isSearchActive}
-            activeQuery={activeQuery}
-            isLoading={isSearchActive ? isSearching && searchResults.length === 0 : isLoadingVault}
-            error={isSearchActive ? searchError : vaultError}
-            onClearSearch={handleClearSearch}
-            onSelectItem={setSelectedItem}
-            selectedId={selectedItem?.id || null}
-            unfilteredSearchCount={searchResults.length}
-          />
-        </section>
+        ) : (
+          <div className="mx-auto max-w-lg">
+            <IngestPanel
+              onIngested={handleIngested}
+              onInspectItem={setSelectedItem}
+            />
+          </div>
+        )}
       </main>
 
-      {/* Mobile Capture Modal */}
-      {mobileIngestOpen && (
+      {/* On-Demand All Files Drawer / Sheet */}
+      {vaultOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#181715]/40 p-4 lg:hidden"
+          className="fixed inset-0 z-40 flex justify-end bg-[#181715]/35 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
-          aria-label="Capture to SnapRecall vault"
+          aria-label="All files"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setMobileIngestOpen(false);
+              setVaultOpen(false);
             }
           }}
         >
-          <div className="w-full max-w-md">
-            <IngestPanel
-              isModal
-              onIngested={handleIngested}
-              onInspectItem={(record) => {
-                setMobileIngestOpen(false);
-                setSelectedItem(record);
-              }}
-              onCloseModal={() => setMobileIngestOpen(false)}
-            />
-          </div>
+          <aside className="flex h-full w-full max-w-2xl flex-col border-l border-[#DFD9CD] bg-[#F6F4EE]">
+            <div className="flex items-center justify-between gap-3 border-b border-[#DFD9CD] bg-[#FFFFFF] px-5 py-3.5">
+              <div className="flex items-baseline gap-2">
+                <h2 className="font-serif text-xl font-medium text-[#181715]">
+                  All Files
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-[#878176]">
+                  ({vaultItems.length})
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setVaultOpen(false)}
+                aria-label="Close all files"
+                className="inline-flex h-8 items-center gap-1 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
+              >
+                <X className="h-3.5 w-3.5" />
+                Close
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+              <VaultList
+                mode="vault"
+                items={displayedVaultItems}
+                totalVaultCount={vaultItems.length}
+                typeCounts={vaultTypeCounts}
+                activeTypeFilter={vaultFilter}
+                onChangeTypeFilter={setVaultFilter}
+                onResetTypeFilter={() => setVaultFilter('all')}
+                isSearchActive={false}
+                activeQuery=""
+                isLoading={isLoadingVault}
+                error={vaultError}
+                onClearSearch={handleClearSearch}
+                onSelectItem={setSelectedItem}
+                selectedId={selectedItem?.id || null}
+              />
+            </div>
+          </aside>
         </div>
       )}
 

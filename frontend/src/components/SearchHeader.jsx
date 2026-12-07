@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { FolderOpen, Search, X } from 'lucide-react';
 
 export default function SearchHeader({
   queryInput,
@@ -11,7 +11,8 @@ export default function SearchHeader({
   totalCount,
   health,
   healthError,
-  onOpenMobileIngest,
+  vaultOpen,
+  onToggleVault,
 }) {
   const inputRef = useRef(null);
 
@@ -53,24 +54,24 @@ export default function SearchHeader({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#DFD9CD] bg-[#F6F4EE]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-6 lg:px-8">
-        {/* Wordmark & Local Vault Status */}
-        <div className="flex items-center gap-3 shrink-0">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-4">
+        {/* Wordmark & Health Dot */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               onClearSearch();
             }}
-            className="flex items-center gap-2.5 group focus:outline-none"
+            className="flex items-center gap-2 group focus:outline-none"
           >
             <span
-              className="flex h-8 w-8 items-center justify-center border border-[#181715] bg-[#FFFFFF] text-[#181715] transition-colors group-hover:border-[#B84323]"
+              className="flex h-7 w-7 items-center justify-center border border-[#181715] bg-[#FFFFFF] text-[#181715] transition-colors group-hover:border-[#B84323]"
               aria-hidden="true"
             >
               <svg
-                width="16"
-                height="16"
+                width="14"
+                height="14"
                 viewBox="0 0 16 16"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -86,48 +87,58 @@ export default function SearchHeader({
                 <circle cx="8" cy="8" r="2.2" fill="#B84323" />
               </svg>
             </span>
-            <span className="font-serif text-[23px] font-medium leading-none tracking-[-0.02em] text-[#181715]">
+            <span className="font-serif text-[21px] font-medium leading-none tracking-[-0.02em] text-[#181715]">
               SnapRecall
             </span>
           </a>
 
-          <div
-            className="hidden sm:flex items-center gap-1.5 border border-[#DFD9CD] bg-[#EFECE4] px-2.5 py-1 font-mono text-[11px] text-[#57534B]"
-            title={
+          <span
+            className={`h-2 w-2 rounded-full ${
               healthError
-                ? healthError
+                ? 'bg-[#B84323]'
                 : isHealthy
-                  ? `Model: ${health.embedding_model} · OCR ${health.ocr_ready ? 'ready' : 'lazy'}`
-                  : 'Checking local index...'
-            }
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                healthError
-                  ? 'bg-[#B84323]'
-                  : isHealthy
-                    ? 'bg-[#256B4E]'
-                    : 'bg-[#878176]'
-              }`}
-            />
-            <span className="tabular-nums">
-              {healthError
-                ? 'offline'
-                : `${totalCount} ${totalCount === 1 ? 'item' : 'items'}`}
-            </span>
-          </div>
+                  ? 'bg-[#256B4E]'
+                  : 'bg-[#878176]'
+            }`}
+            title={healthError ? 'Backend offline' : isHealthy ? 'Ready' : 'Connecting'}
+            aria-label={healthError ? 'Offline' : isHealthy ? 'Ready' : 'Connecting'}
+          />
         </div>
 
-        {/* Command Search Bar */}
+        {/* All Files Trigger (right on mobile row 1, right edge on desktop) */}
+        <div className="order-2 ml-auto flex items-center lg:order-3 lg:ml-0 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleVault}
+            aria-expanded={vaultOpen}
+            className={`inline-flex h-9 items-center gap-1.5 border px-3 text-xs font-medium transition-colors ${
+              vaultOpen
+                ? 'border-[#B84323] bg-[#B84323] text-white'
+                : 'border-[#CFC8B9] bg-[#FFFFFF] text-[#181715] hover:border-[#181715]'
+            }`}
+          >
+            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>All Files</span>
+            <span
+              className={`font-mono text-[11px] tabular-nums ${
+                vaultOpen ? 'text-[#FDECE7]' : 'text-[#878176]'
+              }`}
+            >
+              ({totalCount})
+            </span>
+          </button>
+        </div>
+
+        {/* Search Input */}
         <form
           onSubmit={handleFormSubmit}
           className="order-3 flex w-full items-center gap-2 lg:order-2 lg:flex-1"
           role="search"
-          aria-label="Search SnapRecall vault"
+          aria-label="Search vault"
         >
           <div className="relative flex flex-1 items-center">
             <Search
-              className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#878176]"
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[#878176]"
               aria-hidden="true"
             />
             <input
@@ -137,12 +148,12 @@ export default function SearchHeader({
               value={queryInput}
               onChange={(e) => onQueryInputChange(e.target.value)}
               onKeyDown={handleInputKeyDown}
-              placeholder="Search by meaning, error code, concept, or note..."
-              aria-label="Search screenshots, PDFs, and notes"
-              className="h-10 w-full border border-[#CFC8B9] bg-[#FFFFFF] pl-10 pr-20 text-sm text-[#181715] placeholder:text-[#878176] transition-colors focus:border-[#B84323] focus:outline-none"
+              placeholder="Search..."
+              aria-label="Search vault"
+              className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] pl-9 pr-10 text-sm text-[#181715] placeholder:text-[#878176] transition-colors focus:border-[#B84323] focus:outline-none"
             />
 
-            <div className="absolute right-2.5 flex items-center gap-1.5">
+            <div className="absolute right-2 flex items-center">
               {queryInput ? (
                 <button
                   type="button"
@@ -163,33 +174,11 @@ export default function SearchHeader({
           <button
             type="submit"
             disabled={!queryInput.trim() && !isSearchActive}
-            className="h-10 shrink-0 border border-[#181715] bg-[#181715] px-4 text-xs font-medium tracking-wide text-[#F6F4EE] transition-colors hover:border-[#B84323] hover:bg-[#B84323] disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
+            className="h-9 shrink-0 border border-[#181715] bg-[#181715] px-3.5 text-xs font-medium text-[#F6F4EE] transition-colors hover:border-[#B84323] hover:bg-[#B84323] disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
           >
-            {isSearching ? 'Searching...' : 'Search'}
+            {isSearching ? '...' : 'Search'}
           </button>
-
-          {(isSearchActive || queryInput.trim().length > 0) && (
-            <button
-              type="button"
-              onClick={onClearSearch}
-              className="hidden sm:inline-flex h-10 shrink-0 items-center border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
-            >
-              Show all
-            </button>
-          )}
         </form>
-
-        {/* Mobile / Tablet Capture Modal Trigger */}
-        <div className="order-2 ml-auto flex items-center gap-2 lg:hidden">
-          <button
-            type="button"
-            onClick={onOpenMobileIngest}
-            className="inline-flex h-9 items-center gap-1.5 border border-[#B84323] bg-[#B84323] px-3 text-xs font-medium text-white transition-colors hover:bg-[#9D361A]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Capture
-          </button>
-        </div>
       </div>
     </header>
   );

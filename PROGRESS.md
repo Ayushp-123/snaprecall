@@ -90,6 +90,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Checked hosting environment: `docker`, `vercel`, `railway`, `fly`, `render`, and `gh` CLIs are not installed locally, so live cloud deploy requires dashboard/browser authentication.
 - [x] Verified `pytest -v tests/test_api.py` (`15 passed in 19.03s`, including `test_hosted_cors_origins_and_regex`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 3.64s`).
 
+## UI Simplification & On-Demand Vault Browse
+- [x] Stripped unnecessary helper/meta copy across `SearchHeader.jsx`, `IngestPanel.jsx`, `VaultList.jsx`, and `DetailInspector.jsx`, and removed the bottom info banner in `App.jsx` while keeping the warm archival editorial palette (`#F6F4EE`, `#FFFFFF`, `#EFECE4`, `#B84323`).
+- [x] Focused the default view on centered Search + Capture (`IngestPanel`), moving full vault browsing behind an explicit `All Files (N)` slide-over drawer (`z-40`, full-width on mobile, `max-w-2xl` on desktop) with `DetailInspector` (`z-50`) layering above it and priority-ordered `Escape` closing (`DetailInspector` first, then `All Files` drawer).
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), `npm run build` (`built in 4.84s`), Vite HMR clean updates on all 5 JSX files, and `pytest -v tests/test_api.py` (`15 passed in 23.14s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
