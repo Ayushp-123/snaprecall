@@ -14,7 +14,7 @@ from extractors import (
     TextExtractionError,
     classify_file_type,
     derive_note_filename,
-    extract_document_text,
+    extract_document_segments,
     sanitize_filename,
 )
 from schemas import (
@@ -70,6 +70,9 @@ def create_app(
         chroma_dir=cfg.chroma_dir,
         collection_name=cfg.collection_name,
         embedder=active_embedder,
+        rrf_k=cfg.rrf_k,
+        chunk_words=cfg.chunk_words,
+        chunk_overlap_words=cfg.chunk_overlap_words,
     )
 
     @asynccontextmanager
@@ -158,7 +161,7 @@ def create_app(
                 return _duplicate_conflict_response(existing)
 
         try:
-            extracted_text = extract_document_text(
+            extracted_text, segments = extract_document_segments(
                 raw_bytes=raw_bytes,
                 extension=extension,
                 ocr_engine=active_ocr,
@@ -189,6 +192,7 @@ def create_app(
                 note=clean_note,
                 sha256=digest,
                 allow_duplicate=effective_allow,
+                segments=segments,
             )
         except DuplicateDocumentError as exc:
             return _duplicate_conflict_response(exc.existing)

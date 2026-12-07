@@ -53,6 +53,11 @@ export default function DetailInspector({
   if (!item) return null;
 
   const fileHref = resolveFileUrl(item.file_url);
+  const pdfHref =
+    item.file_type === 'pdf' && item.matched_page > 0
+      ? `${fileHref}#page=${item.matched_page}`
+      : fileHref;
+  const hasSearchScores = typeof item.rrf_score === 'number';
   const highlightTerms = activeQuery
     ? deriveHighlightTerms(item.matched_terms, activeQuery)
     : [];
@@ -103,6 +108,11 @@ export default function DetailInspector({
               <span className="border border-[#CFC8B9] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
                 {getExtensionLabel(item)} · {getTypeLabel(item.file_type)}
               </span>
+              {item.matched_page > 0 && (
+                <span className="border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                  Page {item.matched_page}
+                </span>
+              )}
               <span className="font-mono text-[11px] tabular-nums text-[#878176]">
                 {formatTimestamp(item.created_at)}
               </span>
@@ -117,7 +127,7 @@ export default function DetailInspector({
 
           <div className="flex shrink-0 items-center gap-2">
             <a
-              href={fileHref}
+              href={pdfHref}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-8 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715]"
@@ -138,6 +148,39 @@ export default function DetailInspector({
 
         {/* Scrollable Inspector Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          {hasSearchScores && (
+            <div className="flex flex-wrap items-center gap-2 border border-[#DFD9CD] bg-[#FAF9F5] px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
+              <span className="font-medium text-[#B84323]">
+                {Math.round((item.score || 0) * 100)}% RRF match
+              </span>
+              <span className="text-[#DFD9CD]">|</span>
+              <span className="text-[#57534B]">
+                Semantic {Number(item.semantic_score || 0).toFixed(2)}
+              </span>
+              <span className="text-[#DFD9CD]">|</span>
+              <span
+                className={
+                  Number(item.lexical_score || 0) > 0
+                    ? 'text-[#B84323]'
+                    : 'text-[#878176]'
+                }
+              >
+                BM25{' '}
+                {Number(item.lexical_score || 0) > 0
+                  ? Number(item.lexical_score).toFixed(2)
+                  : '—'}
+              </span>
+              {item.matched_page > 0 && (
+                <>
+                  <span className="text-[#DFD9CD]">|</span>
+                  <span className="text-[#181715]">
+                    Matched Page {item.matched_page}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Primary Source Preview */}
           <div>
             <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#878176]">
@@ -162,7 +205,7 @@ export default function DetailInspector({
             ) : item.file_type === 'pdf' ? (
               <div className="border border-[#DFD9CD] bg-[#EFECE4]">
                 <iframe
-                  src={fileHref}
+                  src={pdfHref}
                   title={`PDF preview: ${item.filename}`}
                   className="h-[360px] w-full bg-white"
                 />

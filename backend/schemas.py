@@ -40,17 +40,19 @@ class DocumentRecord(BaseModel):
 
 
 class SearchResultItem(DocumentRecord):
-    """Ranked search hit combining semantic similarity and deterministic keyword boost."""
+    """Ranked search hit combining dense vector and BM25 lexical ranks via RRF."""
 
     score: float = Field(ge=0.0, le=1.0)
     semantic_score: float = Field(ge=0.0, le=1.0)
-    keyword_boost: float = Field(ge=0.0, le=1.0)
+    lexical_score: float = Field(ge=0.0, le=1.0)
+    rrf_score: float = Field(ge=0.0)
+    matched_page: int = Field(default=0, ge=0)
     matched_terms: list[str] = Field(default_factory=list)
     snippet: str = ""
 
 
 class SearchResponse(BaseModel):
-    """Response payload for hybrid semantic + keyword search."""
+    """Response payload for hybrid semantic + BM25 RRF search."""
 
     query: str
     results: list[SearchResultItem]
@@ -72,8 +74,17 @@ class DeleteResponse(BaseModel):
     file_removed: bool
 
 
+def resolve_parent_doc_id(chroma_id: str, metadata: dict[str, Any] | None) -> str:
+    """Resolve the parent document ID from chunk metadata or legacy single-record ID."""
+    meta = metadata or {}
+    raw_doc_id = meta.get("doc_id")
+    if raw_doc_id:
+        return str(raw_doc_id)
+    return str(chroma_id).split("::chunk::", 1)[0]
+
+
 def record_from_metadata(doc_id: str, metadata: dict[str, Any]) -> DocumentRecord:
-    """Convert a ChromaDB document ID and metadata dictionary into a DocumentRecord."""
+    """Convert a parent document ID and metadata dictionary into a DocumentRecord."""
     return DocumentRecord(
         id=doc_id,
         filename=str(metadata.get("filename", "untitled")),

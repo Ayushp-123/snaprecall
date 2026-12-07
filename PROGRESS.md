@@ -57,6 +57,14 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Upgrade `frontend/src/components/IngestPanel.jsx` with `<input type="file" multiple>`, multi-file drag-and-drop, non-destructive `Ctrl+V` clipboard append queuing, per-item removal/clear controls, and `DuplicateConflictBox` helper component.
 - [x] Implement sequential batch indexing (`Index N Items to Vault`) showing live per-row status badges (`Ready`, `Indexing...`, `Indexed`, `Duplicate`, `Error`), inline **Inspect** / **Save anyway** controls on `409` items, and clean removal of succeeded items while keeping unresolved items actionable.
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), `npm run build` (`built in 4.44s`), and `pytest -v tests/test_api.py` (`9 passed in 17.17s`).
+- [x] Committed as `feat(frontend): support multi-file selection and batch vault indexing`.
+
+## Retrieval Step 1: Document Chunking & Hybrid BM25 + Dense Vector RRF
+- [x] Add `rank-bm25>=0.2.2` to `backend/requirements.txt` (installed in `.venv`) and configure `SNAPRECALL_RRF_K=60`, `SNAPRECALL_CHUNK_WORDS=280`, and `SNAPRECALL_CHUNK_OVERLAP_WORDS=50` in `backend/config.py` and `backend/.env.example`.
+- [x] Update `backend/extractors.py` with `extract_pdf_pages()`, `extract_document_segments()`, and `chunk_document_segments()` preserving 1-based page numbers on PDF chunks and single-chunk behavior for short images/notes.
+- [x] Upgrade `backend/store.py` & `backend/schemas.py` with multi-chunk ChromaDB indexing (`doc_id`, `chunk_index`, `total_chunks`, `page_number`), code-symbol lexical tokenization (`tokenize_lexical`), `BM25Okapi` scoring (with small-corpus overlap guard), and Reciprocal Rank Fusion (`rrf_score`, `semantic_score`, `lexical_score`, `matched_page`) deduplicated by parent `doc_id` with full parent-level deletion and legacy single-record compatibility.
+- [x] Update `frontend/src/components/VaultList.jsx` and `frontend/src/components/DetailInspector.jsx` to show `Page N` citations (including `#page=N` PDF anchor links) and `Semantic` + `BM25` score indicators.
+- [x] Verified `pytest -v tests/test_api.py` (`10 passed in 15.61s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.72s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

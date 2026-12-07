@@ -21,24 +21,36 @@ from scripts.seed_demo import DEMO_ITEMS, seed_via_post, seed_via_store  # noqa:
 from store import EmbeddingService  # noqa: E402
 
 
-def make_minimal_pdf(text: str) -> bytes:
-    """Construct a valid single-page PDF 1.4 byte payload containing selectable text."""
-    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-    stream = f"BT /F1 14 Tf 72 720 Td ({escaped}) Tj ET".encode("latin-1")
-    objects = [
+def make_multipage_pdf(pages_text: list[str]) -> bytes:
+    """Construct a valid multi-page PDF 1.4 byte payload with one text block per page."""
+    # Object layout:
+    # 1: Catalog, 2: Pages, 3: Helvetica Font, then pairs (Page obj, Contents obj) per page.
+    page_objs_start = 4
+    page_refs = [f"{page_objs_start + i * 2} 0 R" for i in range(len(pages_text))]
+    objects: list[bytes] = [
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        (
-            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
+        f"2 0 obj\n<< /Type /Pages /Kids [{' '.join(page_refs)}] /Count {len(pages_text)} >>\nendobj\n".encode(
+            "ascii"
         ),
-        (
-            f"4 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+
+    for i, text in enumerate(pages_text):
+        page_num = page_objs_start + i * 2
+        content_num = page_num + 1
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode("latin-1")
+        objects.append(
+            (
+                f"{page_num} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                f"/Contents {content_num} 0 R /Resources << /Font << /F1 3 0 R >> >> >>\nendobj\n"
+            ).encode("ascii")
+        )
+        objects.append(
+            f"{content_num} 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
             + stream
             + b"\nendstream\nendobj\n"
-        ),
-        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-    ]
+        )
 
     buf = bytearray(b"%PDF-1.4\n")
     offsets = [0]
@@ -59,6 +71,11 @@ def make_minimal_pdf(text: str) -> bytes:
         ).encode("ascii")
     )
     return bytes(buf)
+
+
+def make_minimal_pdf(text: str) -> bytes:
+    """Construct a valid single-page PDF 1.4 byte payload containing selectable text."""
+    return make_multipage_pdf([text])
 
 
 def make_text_png(lines: list[str], blank: bool = False) -> bytes:
@@ -214,7 +231,8 @@ def test_ingest_notes_pdf_image_non_ascii_and_delete(isolated_client):
     hits = search_res.json()["results"]
     assert len(hits) >= 1
     assert hits[0]["id"] == img_doc["id"]
-    assert hits[0]["keyword_boost"] > 0
+    assert hits[0]["lexical_score"] > 0
+    assert hits[0]["rrf_score"] > 0
     assert "econnrefused" in hits[0]["matched_terms"]
     assert "ECONNREFUSED" in hits[0]["snippet"]
 
@@ -585,10 +603,111 @@ def test_real_ocr_and_minilm_end_to_end(tmp_path: Path):
         )
         assert up_note.status_code == 201
 
-        # Semantic search query without exact keyword overlap ("container out of memory crash")
-        search = client.get("/api/search", params={"q": "container pod crashing memory", "limit": 6})
+        up_code = client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Flutter Bootstrap Trace",
+                "content": "Unhandled WinMain@16 assertion: FirebaseOptions cannot be null (ERR_4092).",
+                "note": "Desktop web startup error",
+            },
+        )
+        assert up_code.status_code == 201
+        code_doc = up_code.json()
+
+        # 1. Semantic paraphrase query without exact keyword overlap
+        search_sem = client.get("/api/search", params={"q": "container pod crashing memory", "limit": 6})
+        assert search_sem.status_code == 200
+        sem_results = search_sem.json()["results"]
+        assert len(sem_results) == 3
+        assert sem_results[0]["id"] == created["id"]
+        assert 0.0 < sem_results[0]["score"] <= 1.0
+        assert sem_results[0]["semantic_score"] > 0
+        assert sem_results[0]["rrf_score"] > 0
+
+        # 2. Exact-symbol BM25 + RRF query
+        search_lex = client.get("/api/search", params={"q": "WinMain@16 ERR_4092 FirebaseOptions", "limit": 6})
+        assert search_lex.status_code == 200
+        lex_results = search_lex.json()["results"]
+        assert lex_results[0]["id"] == code_doc["id"]
+        assert lex_results[0]["lexical_score"] > 0
+        assert lex_results[0]["matched_page"] == 0
+
+
+def test_multipage_pdf_chunking_bm25_rrf_and_parent_delete(tmp_path: Path):
+    """Verify multi-page PDF chunking, matched_page citations, exact BM25 code tokens, and full delete."""
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_chunking_rrf",
+        chunk_words=30,
+        chunk_overlap_words=8,
+        rrf_k=60,
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        store = app.state.store
+
+        # Multi-page PDF where Page 2 exceeds chunk_words=30 and Page 3 holds target error code
+        page1 = "Introduction overview covering project schedule and quarterly roadmap planning."
+        page2 = " ".join(f"architecture_section_word_{i}" for i in range(45))
+        page3 = "Critical bootstrap crash inside WinMain@16 handler returning ERR_4092 exit code."
+        pdf_bytes = make_multipage_pdf([page1, page2, page3])
+
+        res_pdf = client.post(
+            "/api/ingest",
+            files={"file": ("platform_manual.pdf", pdf_bytes, "application/pdf")},
+            data={"note": "Core runtime troubleshooting manual"},
+        )
+        assert res_pdf.status_code == 201
+        pdf_doc = res_pdf.json()
+
+        # Parent count is 1, while underlying Chroma chunks are > 3 (Page 2 split into 2 chunks)
+        assert store.count() == 1
+        assert store.chunk_count() >= 4
+        assert client.get("/api/items").json()["total"] == 1
+
+        # Add two distraction notes so BM25 IDF is positive across multiple documents
+        client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Design Palette",
+                "content": "Warm alabaster stone paper surfaces with terracotta accent.",
+                "note": "UI tokens",
+            },
+        )
+        client.post(
+            "/api/ingest/note",
+            json={
+                "title": "Baking Recipe",
+                "content": "Ferment dough overnight with sea salt and hydration ratio.",
+                "note": "Kitchen",
+            },
+        )
+
+        # Query exact code tokens on Page 3 -> RRF deduplicates parent doc and cites Page 3
+        search = client.get("/api/search", params={"q": "WinMain@16 ERR_4092", "limit": 6})
         assert search.status_code == 200
         results = search.json()["results"]
-        assert len(results) == 2
-        assert results[0]["id"] == created["id"]
-        assert 0.0 < results[0]["score"] <= 1.0
+        assert len(results) >= 1
+        top = results[0]
+        assert top["id"] == pdf_doc["id"]
+        assert top["matched_page"] == 3
+        assert top["lexical_score"] > 0
+        assert top["rrf_score"] > 0
+        assert "ERR_4092" in top["snippet"]
+        # Parent deduplication: pdf_doc appears at most once despite having >= 4 chunks
+        assert sum(1 for item in results if item["id"] == pdf_doc["id"]) == 1
+
+        # Delete parent document -> removes ALL chunks belonging to pdf_doc and unlinks file
+        chunks_before = store.chunk_count()
+        del_res = client.delete(f"/api/items/{pdf_doc['id']}")
+        assert del_res.status_code == 200
+        assert del_res.json()["file_removed"] is True
+        assert store.count() == 2
+        assert store.chunk_count() == 2
+        assert chunks_before - store.chunk_count() >= 4

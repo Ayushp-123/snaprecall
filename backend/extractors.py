@@ -164,8 +164,8 @@ class OCREngine:
         return "\n".join(lines).strip()
 
 
-def extract_pdf_text(raw_bytes: bytes) -> str:
-    """Extract text across all readable pages of a PDF byte stream."""
+def extract_pdf_pages(raw_bytes: bytes) -> list[tuple[int, str]]:
+    """Extract 1-based (page_number, text) pairs across all readable non-empty PDF pages."""
     try:
         reader = PdfReader(io.BytesIO(raw_bytes))
         if reader.is_encrypted:
@@ -175,16 +175,22 @@ def extract_pdf_text(raw_bytes: bytes) -> str:
                     "Encrypted PDF files requiring a password cannot be indexed."
                 )
 
-        pages: list[str] = []
-        for page in reader.pages:
+        pages: list[tuple[int, str]] = []
+        for page_num, page in enumerate(reader.pages, start=1):
             page_text = (page.extract_text() or "").strip()
             if page_text:
-                pages.append(page_text)
-        return "\n\n".join(pages).strip()
+                pages.append((page_num, page_text))
+        return pages
     except TextExtractionError:
         raise
     except (PdfReadError, OSError, ValueError, KeyError, IndexError) as exc:
         raise TextExtractionError("Corrupt or unreadable PDF file.") from exc
+
+
+def extract_pdf_text(raw_bytes: bytes) -> str:
+    """Extract concatenated text across all readable pages of a PDF byte stream."""
+    pages = extract_pdf_pages(raw_bytes)
+    return "\n\n".join(text for _, text in pages).strip()
 
 
 def extract_utf8_text(raw_bytes: bytes) -> str:
@@ -198,6 +204,25 @@ def extract_utf8_text(raw_bytes: bytes) -> str:
     return decoded.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
+def extract_document_segments(
+    raw_bytes: bytes,
+    extension: str,
+    ocr_engine: OCREngine,
+    min_confidence: float = 0.45,
+) -> tuple[str, list[tuple[int, str]]]:
+    """Extract (full_text, segments) where each segment is (page_number, text)."""
+    file_type = classify_file_type(extension)
+    if file_type == "image":
+        text = ocr_engine.extract_text(raw_bytes, min_confidence=min_confidence)
+        return text, ([(0, text)] if text else [])
+    if file_type == "pdf":
+        pages = extract_pdf_pages(raw_bytes)
+        full_text = "\n\n".join(text for _, text in pages).strip()
+        return full_text, pages
+    text = extract_utf8_text(raw_bytes)
+    return text, ([(0, text)] if text else [])
+
+
 def extract_document_text(
     raw_bytes: bytes,
     extension: str,
@@ -205,12 +230,53 @@ def extract_document_text(
     min_confidence: float = 0.45,
 ) -> str:
     """Dispatch text extraction based on validated file extension."""
-    file_type = classify_file_type(extension)
-    if file_type == "image":
-        return ocr_engine.extract_text(raw_bytes, min_confidence=min_confidence)
-    if file_type == "pdf":
-        return extract_pdf_text(raw_bytes)
-    return extract_utf8_text(raw_bytes)
+    full_text, _ = extract_document_segments(
+        raw_bytes=raw_bytes,
+        extension=extension,
+        ocr_engine=ocr_engine,
+        min_confidence=min_confidence,
+    )
+    return full_text
+
+
+def chunk_document_segments(
+    segments: list[tuple[int, str]],
+    chunk_words: int = 280,
+    overlap_words: int = 50,
+) -> list[dict[str, Any]]:
+    """Split paginated or non-paginated text segments into overlapping word chunks."""
+    max_words = max(20, int(chunk_words))
+    overlap = max(0, min(int(overlap_words), max_words - 1))
+    step = max(1, max_words - overlap)
+
+    raw_chunks: list[dict[str, Any]] = []
+    for page_number, seg_text in segments:
+        clean_seg = (seg_text or "").strip()
+        if not clean_seg:
+            continue
+        words = clean_seg.split()
+        if len(words) <= max_words:
+            raw_chunks.append({"page_number": int(page_number), "text": clean_seg})
+            continue
+
+        start = 0
+        while start < len(words):
+            end = min(len(words), start + max_words)
+            chunk_text = " ".join(words[start:end]).strip()
+            if chunk_text:
+                raw_chunks.append({"page_number": int(page_number), "text": chunk_text})
+            if end >= len(words):
+                break
+            start += step
+
+    if not raw_chunks:
+        raw_chunks.append({"page_number": 0, "text": ""})
+
+    total_chunks = len(raw_chunks)
+    for idx, chunk in enumerate(raw_chunks):
+        chunk["chunk_index"] = idx
+        chunk["total_chunks"] = total_chunks
+    return raw_chunks
 
 
 def build_preview(full_text: str, note: str, max_len: int = 240) -> str:

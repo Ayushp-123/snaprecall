@@ -88,6 +88,13 @@ class Settings:
     ocr_min_confidence: float = field(
         default_factory=lambda: _env_float("SNAPRECALL_OCR_MIN_CONFIDENCE", 0.45)
     )
+    rrf_k: int = field(default_factory=lambda: max(1, _env_int("SNAPRECALL_RRF_K", 60)))
+    chunk_words: int = field(
+        default_factory=lambda: max(20, _env_int("SNAPRECALL_CHUNK_WORDS", 280))
+    )
+    chunk_overlap_words: int = field(
+        default_factory=lambda: max(0, _env_int("SNAPRECALL_CHUNK_OVERLAP_WORDS", 50))
+    )
     max_file_size_bytes: int = 50 * 1024 * 1024
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: _env_cors_origins(

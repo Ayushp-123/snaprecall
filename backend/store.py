@@ -8,9 +8,20 @@ from pathlib import Path
 from typing import Any
 
 import chromadb
+from rank_bm25 import BM25Okapi
 
-from extractors import build_preview
-from schemas import DocumentRecord, SearchResultItem, record_from_metadata
+from extractors import build_preview, chunk_document_segments
+from schemas import (
+    DocumentRecord,
+    SearchResultItem,
+    record_from_metadata,
+    resolve_parent_doc_id,
+)
+
+_RAW_CODE_TOKEN_RE = re.compile(r"\w+(?:[@.:/-]\w+)*", re.UNICODE)
+_CAMEL_PART_RE = re.compile(
+    r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[0-9]+"
+)
 
 
 class EmbeddingService:
@@ -43,9 +54,42 @@ class EmbeddingService:
         return vectors.tolist()
 
 
+def tokenize_lexical(text: str) -> list[str]:
+    """Tokenize text preserving exact code symbols (e.g. WinMain@16, ERR_4092) plus sub-parts."""
+    if not text:
+        return []
+
+    tokens: list[str] = []
+    for match in _RAW_CODE_TOKEN_RE.finditer(text):
+        raw = match.group(0)
+        lowered = raw.lower()
+        tokens.append(lowered)
+
+        sub_seen: set[str] = {lowered}
+        if any(sep in raw for sep in "@._:/-"):
+            for part in re.findall(r"[^\W_]+", raw, flags=re.UNICODE):
+                part_lower = part.lower()
+                if part_lower and part_lower not in sub_seen:
+                    sub_seen.add(part_lower)
+                    tokens.append(part_lower)
+                for camel in _CAMEL_PART_RE.findall(part):
+                    camel_lower = camel.lower()
+                    if len(camel_lower) >= 2 and camel_lower not in sub_seen:
+                        sub_seen.add(camel_lower)
+                        tokens.append(camel_lower)
+        else:
+            for camel in _CAMEL_PART_RE.findall(raw):
+                camel_lower = camel.lower()
+                if len(camel_lower) >= 2 and camel_lower not in sub_seen:
+                    sub_seen.add(camel_lower)
+                    tokens.append(camel_lower)
+
+    return tokens
+
+
 def tokenize_query(query: str) -> list[str]:
-    """Extract deduplicated lowercase query terms preserving meaningful short tokens when needed."""
-    raw_tokens = re.findall(r"\w+", query.lower(), flags=re.UNICODE)
+    """Extract deduplicated lowercase query terms for snippet highlighting and matching."""
+    raw_tokens = _RAW_CODE_TOKEN_RE.findall(query.lower())
     if not raw_tokens:
         return []
     long_tokens = [tok for tok in raw_tokens if len(tok) >= 2]
@@ -66,13 +110,13 @@ def _term_matches(term: str, haystack_lower: str) -> bool:
 
 
 def _extract_relevant_snippet(
-    full_text: str,
+    chunk_text: str,
     note: str,
     matched_terms: list[str],
     max_len: int = 240,
 ) -> str:
     """Extract a contextual passage centered around the strongest matched keyword."""
-    primary_source = " ".join(full_text.split())
+    primary_source = " ".join(chunk_text.split())
     note_source = " ".join(note.split())
 
     target_text = ""
@@ -140,7 +184,7 @@ class DuplicateDocumentError(Exception):
 
 
 class SnapRecallStore:
-    """Manages persistent file storage, ChromaDB cosine vector indexing, and hybrid search."""
+    """Manages persistent uploads, chunked ChromaDB cosine storage, and BM25+Dense RRF search."""
 
     def __init__(
         self,
@@ -148,6 +192,9 @@ class SnapRecallStore:
         chroma_dir: Path,
         collection_name: str,
         embedder: Any,
+        rrf_k: int = 60,
+        chunk_words: int = 280,
+        chunk_overlap_words: int = 50,
     ) -> None:
         self.uploads_dir = uploads_dir
         self.chroma_dir = chroma_dir
@@ -155,19 +202,91 @@ class SnapRecallStore:
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
 
         self.embedder = embedder
+        self.rrf_k = max(1, int(rrf_k))
+        self.chunk_words = max(20, int(chunk_words))
+        self.chunk_overlap_words = max(0, int(chunk_overlap_words))
+
         self._client = chromadb.PersistentClient(path=str(self.chroma_dir))
         self._collection = self._client.get_or_create_collection(
             name=collection_name,
             metadata={"hnsw:space": "cosine"},
         )
 
-    def count(self) -> int:
-        """Return total number of indexed items in ChromaDB."""
+        self._chunks: list[dict[str, Any]] = []
+        self._chunk_by_id: dict[str, dict[str, Any]] = {}
+        self._bm25: BM25Okapi | None = None
+        self._sync_from_collection()
+
+    def _build_chunk_entry(
+        self,
+        chroma_id: str,
+        meta: dict[str, Any],
+        document_str: str = "",
+    ) -> dict[str, Any]:
+        doc_id = resolve_parent_doc_id(chroma_id, meta)
+        record = record_from_metadata(doc_id, meta)
+        chunk_text = str(
+            meta.get("chunk_text") or meta.get("full_text") or document_str or ""
+        )
+        lexical_source = f"{record.filename}\n{record.note}\n{chunk_text}"
+        tokens = tokenize_lexical(lexical_source)
+        return {
+            "chroma_id": chroma_id,
+            "doc_id": doc_id,
+            "record": record,
+            "chunk_index": int(meta.get("chunk_index", 0) or 0),
+            "total_chunks": int(meta.get("total_chunks", 1) or 1),
+            "page_number": int(meta.get("page_number", 0) or 0),
+            "chunk_text": chunk_text,
+            "tokens": tokens,
+            "token_set": frozenset(tokens),
+        }
+
+    def _rebuild_bm25(self) -> None:
+        self._chunk_by_id = {entry["chroma_id"]: entry for entry in self._chunks}
+        if not self._chunks:
+            self._bm25 = None
+            return
+        corpus = [entry["tokens"] or [""] for entry in self._chunks]
+        self._bm25 = BM25Okapi(corpus)
+
+    def _sync_from_collection(self) -> None:
+        if self._collection.count() == 0:
+            self._chunks = []
+            self._rebuild_bm25()
+            return
+
+        payload = self._collection.get(include=["metadatas", "documents"])
+        ids = payload.get("ids") or []
+        metadatas = payload.get("metadatas") or []
+        documents = payload.get("documents") or []
+        if not documents:
+            documents = [""] * len(ids)
+
+        entries: list[dict[str, Any]] = []
+        for chroma_id, meta, doc_str in zip(ids, metadatas, documents):
+            entries.append(
+                self._build_chunk_entry(chroma_id, meta or {}, str(doc_str or ""))
+            )
+        self._chunks = entries
+        self._rebuild_bm25()
+
+    def _ensure_synced(self) -> None:
+        if len(self._chunks) != int(self._collection.count()):
+            self._sync_from_collection()
+
+    def chunk_count(self) -> int:
+        """Return total number of stored chunks in ChromaDB."""
         return int(self._collection.count())
 
+    def count(self) -> int:
+        """Return total number of unique parent documents indexed in ChromaDB."""
+        self._ensure_synced()
+        return len({entry["doc_id"] for entry in self._chunks})
+
     def find_by_sha256(self, sha256: str) -> DocumentRecord | None:
-        """Return the newest indexed record matching a SHA-256 digest, if present."""
-        if not sha256 or self.count() == 0:
+        """Return the newest indexed parent record matching a SHA-256 digest, if present."""
+        if not sha256 or self.chunk_count() == 0:
             return None
         found = self._collection.get(
             where={"sha256": sha256},
@@ -177,18 +296,19 @@ class SnapRecallStore:
         metadatas = found.get("metadatas") or []
         if not ids:
             return None
-        matches = [
-            record_from_metadata(doc_id, meta or {})
-            for doc_id, meta in zip(ids, metadatas)
-        ]
-        matches.sort(key=lambda item: item.created_at, reverse=True)
-        return matches[0]
+        by_doc: dict[str, DocumentRecord] = {}
+        for chroma_id, meta in zip(ids, metadatas):
+            parent_id = resolve_parent_doc_id(chroma_id, meta)
+            if parent_id not in by_doc:
+                by_doc[parent_id] = record_from_metadata(parent_id, meta or {})
+        matches = sorted(by_doc.values(), key=lambda item: item.created_at, reverse=True)
+        return matches[0] if matches else None
 
     @staticmethod
-    def build_embedding_text(full_text: str, note: str) -> str:
-        """Combine user context note and extracted text into the indexed document payload."""
+    def build_embedding_text(chunk_text: str, note: str) -> str:
+        """Combine user context note and chunk text into the indexed embedding payload."""
         clean_note = note.strip()
-        clean_text = full_text.strip()
+        clean_text = chunk_text.strip()
         if clean_note and clean_text:
             return f"Note: {clean_note}\n\n{clean_text}"
         if clean_note:
@@ -205,8 +325,9 @@ class SnapRecallStore:
         note: str,
         sha256: str | None = None,
         allow_duplicate: bool = False,
+        segments: list[tuple[int, str]] | None = None,
     ) -> DocumentRecord:
-        """Save source file to uploads/, embed document text, and persist metadata in ChromaDB."""
+        """Save source file, chunk text, embed all chunks, and update ChromaDB + BM25."""
         digest = sha256 or compute_sha256(raw_bytes)
         if not allow_duplicate:
             existing = self.find_by_sha256(digest)
@@ -220,159 +341,266 @@ class SnapRecallStore:
         preview = build_preview(clean_text, clean_note)
         file_url = f"/files/{stored_filename}"
 
+        effective_segments = (
+            segments
+            if segments is not None
+            else ([(0, clean_text)] if clean_text else [])
+        )
+        chunks = chunk_document_segments(
+            effective_segments,
+            chunk_words=self.chunk_words,
+            overlap_words=self.chunk_overlap_words,
+        )
+
         target_path = (self.uploads_dir / stored_filename).resolve()
         if target_path.parent != self.uploads_dir.resolve():
             raise ValueError("Invalid stored filename target path.")
 
         target_path.write_bytes(raw_bytes)
         try:
-            doc_text = self.build_embedding_text(clean_text, clean_note)
-            embedding = self.embedder.embed_texts([doc_text])[0]
-            metadata = {
-                "filename": display_filename,
-                "stored_filename": stored_filename,
-                "file_url": file_url,
-                "file_type": file_type,
-                "note": clean_note,
-                "preview": preview,
-                "full_text": clean_text,
-                "sha256": digest,
-                "created_at": created_at,
-            }
+            chroma_ids: list[str] = []
+            chunk_docs: list[str] = []
+            chunk_metadatas: list[dict[str, Any]] = []
+
+            for chunk in chunks:
+                chunk_text = str(chunk["text"])
+                chroma_ids.append(f"{doc_id}::chunk::{chunk['chunk_index']}")
+                chunk_docs.append(self.build_embedding_text(chunk_text, clean_note))
+                chunk_metadatas.append(
+                    {
+                        "doc_id": doc_id,
+                        "chunk_index": int(chunk["chunk_index"]),
+                        "total_chunks": int(chunk["total_chunks"]),
+                        "page_number": int(chunk["page_number"]),
+                        "chunk_text": chunk_text,
+                        "filename": display_filename,
+                        "stored_filename": stored_filename,
+                        "file_url": file_url,
+                        "file_type": file_type,
+                        "note": clean_note,
+                        "preview": preview,
+                        "full_text": clean_text,
+                        "sha256": digest,
+                        "created_at": created_at,
+                    }
+                )
+
+            embeddings = self.embedder.embed_texts(chunk_docs)
             self._collection.add(
-                ids=[doc_id],
-                embeddings=[embedding],
-                documents=[doc_text],
-                metadatas=[metadata],
+                ids=chroma_ids,
+                embeddings=embeddings,
+                documents=chunk_docs,
+                metadatas=chunk_metadatas,
             )
+            for chroma_id, meta, doc_str in zip(chroma_ids, chunk_metadatas, chunk_docs):
+                self._chunks.append(self._build_chunk_entry(chroma_id, meta, doc_str))
+            self._rebuild_bm25()
         except Exception:
             if target_path.exists():
                 target_path.unlink()
             raise
 
-        return record_from_metadata(doc_id, metadata)
+        return record_from_metadata(doc_id, chunk_metadatas[0])
 
     def list_items(self) -> list[DocumentRecord]:
-        """Return all indexed documents sorted newest first."""
-        if self.count() == 0:
+        """Return all unique parent documents sorted newest first."""
+        self._ensure_synced()
+        if not self._chunks:
             return []
-        payload = self._collection.get(include=["metadatas"])
-        ids = payload.get("ids") or []
-        metadatas = payload.get("metadatas") or []
-        records = [
-            record_from_metadata(doc_id, meta or {})
-            for doc_id, meta in zip(ids, metadatas)
-        ]
+        by_doc: dict[str, DocumentRecord] = {}
+        for entry in self._chunks:
+            doc_id = entry["doc_id"]
+            if doc_id not in by_doc:
+                by_doc[doc_id] = entry["record"]
+        records = list(by_doc.values())
         records.sort(key=lambda item: item.created_at, reverse=True)
         return records
 
     def search(self, query: str, limit: int = 6) -> tuple[list[SearchResultItem], int]:
-        """Run semantic vector query plus deterministic keyword-match boost and snippet extraction."""
-        total = self.count()
+        """Fuse dense vector and BM25 chunk rankings via RRF and deduplicate by parent doc."""
+        self._ensure_synced()
+        total_docs = len({entry["doc_id"] for entry in self._chunks})
+        total_chunks = len(self._chunks)
         clean_query = query.strip()
-        if total == 0 or not clean_query:
-            return [], total
+        if total_chunks == 0 or not clean_query:
+            return [], total_docs
 
-        candidate_limit = min(total, max(limit * 4, 24))
+        top_k = min(total_chunks, max(limit * 4, 20))
+
+        # 1. Dense semantic ranking over chunks
         query_embedding = self.embedder.embed_texts([clean_query])[0]
-        raw = self._collection.query(
+        dense_raw = self._collection.query(
             query_embeddings=[query_embedding],
-            n_results=candidate_limit,
-            include=["metadatas", "distances"],
+            n_results=top_k,
+            include=["distances"],
         )
+        dense_ids = (dense_raw.get("ids") or [[]])[0]
+        dense_dists = (dense_raw.get("distances") or [[]])[0]
 
-        ids = (raw.get("ids") or [[]])[0]
-        metadatas = (raw.get("metadatas") or [[]])[0]
-        distances = (raw.get("distances") or [[]])[0]
+        dense_ranks: dict[str, int] = {}
+        dense_sim: dict[str, float] = {}
+        for rank, (chroma_id, dist) in enumerate(zip(dense_ids, dense_dists), start=1):
+            dense_ranks[chroma_id] = rank
+            dense_sim[chroma_id] = max(0.0, min(1.0, 1.0 - float(dist)))
 
-        query_terms = tokenize_query(clean_query)
-        normalized_phrase = " ".join(clean_query.lower().split())
+        # 2. BM25 lexical ranking over chunks (with small-corpus overlap guard)
+        lexical_tokens = tokenize_lexical(clean_query)
+        unique_lex_tokens = list(dict.fromkeys(lexical_tokens))
+        bm25_ranks: dict[str, int] = {}
+        bm25_norm: dict[str, float] = {}
 
-        scored_results: list[SearchResultItem] = []
-        for doc_id, meta, dist in zip(ids, metadatas, distances):
-            record = record_from_metadata(doc_id, meta or {})
-            # Cosine distance in [0, 2]; map similarity into [0, 1].
-            semantic_score = round(max(0.0, min(1.0, 1.0 - float(dist))), 4)
+        if self._bm25 is not None and unique_lex_tokens:
+            raw_scores = self._bm25.get_scores(lexical_tokens)
+            lexical_candidates: list[tuple[tuple[int, float, int], str, float, float]] = []
+            max_positive_bm25 = 0.0
 
-            searchable = f"{record.filename}\n{record.note}\n{record.full_text}".lower()
-            matched_terms = [
-                term for term in query_terms if _term_matches(term, searchable)
-            ]
-
-            if query_terms:
-                term_coverage = len(matched_terms) / len(query_terms)
-            else:
-                term_coverage = 0.0
-
-            phrase_hit = (
-                1.0
-                if (
-                    len(query_terms) > 1
-                    and normalized_phrase in " ".join(searchable.split())
+            for idx, entry in enumerate(self._chunks):
+                overlap = sum(
+                    1 for tok in unique_lex_tokens if tok in entry["token_set"]
                 )
-                else 0.0
-            )
-            title_or_note_lower = f"{record.filename} {record.note}".lower()
-            meta_bonus = (
-                0.05
-                if any(_term_matches(term, title_or_note_lower) for term in matched_terms)
-                else 0.0
-            )
+                if overlap == 0:
+                    continue
+                raw_score = float(raw_scores[idx])
+                if raw_score > max_positive_bm25:
+                    max_positive_bm25 = raw_score
+                fallback = overlap / len(unique_lex_tokens)
+                sort_key = (
+                    1 if raw_score > 0 else 0,
+                    raw_score if raw_score > 0 else fallback,
+                    overlap,
+                )
+                lexical_candidates.append(
+                    (sort_key, entry["chroma_id"], raw_score, fallback)
+                )
 
-            keyword_boost = round(
-                min(0.32, 0.22 * term_coverage + 0.06 * phrase_hit + meta_bonus), 4
-            )
-            final_score = round(min(1.0, semantic_score + keyword_boost), 4)
-            snippet = _extract_relevant_snippet(
-                record.full_text, record.note, matched_terms
-            )
+            lexical_candidates.sort(key=lambda item: item[0], reverse=True)
+            for rank, (_, chroma_id, raw_score, fallback) in enumerate(
+                lexical_candidates[:top_k], start=1
+            ):
+                bm25_ranks[chroma_id] = rank
+                if max_positive_bm25 > 0 and raw_score > 0:
+                    bm25_norm[chroma_id] = min(1.0, raw_score / max_positive_bm25)
+                else:
+                    bm25_norm[chroma_id] = min(1.0, fallback)
 
-            scored_results.append(
+        # 3. Reciprocal Rank Fusion + deduplication by parent doc_id
+        candidate_ids = set(dense_ranks.keys()) | set(bm25_ranks.keys())
+        best_by_doc: dict[str, tuple[tuple[float, float, float], str]] = {}
+
+        for chroma_id in candidate_ids:
+            entry = self._chunk_by_id.get(chroma_id)
+            if entry is None:
+                continue
+            rrf = 0.0
+            if chroma_id in dense_ranks:
+                rrf += 1.0 / (self.rrf_k + dense_ranks[chroma_id])
+            if chroma_id in bm25_ranks:
+                rrf += 1.0 / (self.rrf_k + bm25_ranks[chroma_id])
+
+            sem = dense_sim.get(chroma_id, 0.0)
+            lex = bm25_norm.get(chroma_id, 0.0)
+            rank_tuple = (rrf, sem, lex)
+            doc_id = entry["doc_id"]
+
+            prev = best_by_doc.get(doc_id)
+            if prev is None or rank_tuple > prev[0]:
+                best_by_doc[doc_id] = (rank_tuple, chroma_id)
+
+        highlight_candidates = list(
+            dict.fromkeys([*tokenize_query(clean_query), *unique_lex_tokens])
+        )
+        max_possible_rrf = 2.0 / (self.rrf_k + 1)
+
+        results: list[SearchResultItem] = []
+        for (rrf, sem, lex), winning_cid in best_by_doc.values():
+            entry = self._chunk_by_id[winning_cid]
+            record = entry["record"]
+            chunk_text = entry["chunk_text"]
+
+            searchable = f"{record.filename}\n{record.note}\n{chunk_text}".lower()
+            matched_terms = [
+                term for term in tokenize_query(clean_query) if _term_matches(term, searchable)
+            ]
+            if not matched_terms:
+                matched_terms = [
+                    tok for tok in highlight_candidates if tok in entry["token_set"]
+                ]
+
+            snippet = _extract_relevant_snippet(chunk_text, record.note, matched_terms)
+            normalized_score = round(min(1.0, rrf / max_possible_rrf), 4)
+
+            results.append(
                 SearchResultItem(
                     **record.model_dump(),
-                    score=final_score,
-                    semantic_score=semantic_score,
-                    keyword_boost=keyword_boost,
+                    score=normalized_score,
+                    semantic_score=round(sem, 4),
+                    lexical_score=round(lex, 4),
+                    rrf_score=round(rrf, 6),
+                    matched_page=int(entry["page_number"]),
                     matched_terms=matched_terms,
                     snippet=snippet,
                 )
             )
 
-        scored_results.sort(
-            key=lambda item: (item.score, item.semantic_score, item.created_at),
+        results.sort(
+            key=lambda item: (
+                item.rrf_score,
+                item.semantic_score,
+                item.lexical_score,
+                item.created_at,
+            ),
             reverse=True,
         )
-        return scored_results[:limit], total
+        return results[:limit], total_docs
 
     def delete_item(self, doc_id: str) -> tuple[bool, bool]:
-        """Delete a record from ChromaDB and unlink its stored file if no longer referenced."""
-        existing = self._collection.get(ids=[doc_id], include=["metadatas"])
-        found_ids = existing.get("ids") or []
-        if not found_ids:
+        """Delete all chunks for a parent doc_id and unlink file if unreferenced."""
+        chunk_matches = self._collection.get(
+            where={"doc_id": doc_id},
+            include=["metadatas"],
+        )
+        target_ids = list(chunk_matches.get("ids") or [])
+        metadatas = list(chunk_matches.get("metadatas") or [])
+
+        # Also support legacy single-record items whose Chroma ID equals doc_id.
+        if not target_ids:
+            legacy_matches = self._collection.get(ids=[doc_id], include=["metadatas"])
+            target_ids = list(legacy_matches.get("ids") or [])
+            metadatas = list(legacy_matches.get("metadatas") or [])
+
+        if not target_ids:
             raise KeyError(doc_id)
 
-        meta = (existing.get("metadatas") or [{}])[0] or {}
-        stored_filename = str(meta.get("stored_filename", ""))
+        stored_filenames = {
+            str(meta.get("stored_filename", ""))
+            for meta in metadatas
+            if meta and meta.get("stored_filename")
+        }
 
-        self._collection.delete(ids=[doc_id])
+        self._collection.delete(ids=target_ids)
+        deleted_set = set(target_ids)
+        self._chunks = [
+            entry for entry in self._chunks if entry["chroma_id"] not in deleted_set
+        ]
+        self._rebuild_bm25()
 
         file_removed = False
-        if stored_filename:
-            still_referenced = False
-            if self.count() > 0:
+        if stored_filenames:
+            remaining_files: set[str] = set()
+            if self.chunk_count() > 0:
                 remaining = self._collection.get(include=["metadatas"])
                 for rem_meta in remaining.get("metadatas") or []:
-                    if rem_meta and rem_meta.get("stored_filename") == stored_filename:
-                        still_referenced = True
-                        break
+                    if rem_meta and rem_meta.get("stored_filename"):
+                        remaining_files.add(str(rem_meta["stored_filename"]))
 
-            if not still_referenced:
-                target_path = (self.uploads_dir / stored_filename).resolve()
-                if (
-                    target_path.parent == self.uploads_dir.resolve()
-                    and target_path.is_file()
-                ):
-                    target_path.unlink()
-                    file_removed = True
+            for stored_filename in stored_filenames:
+                if stored_filename not in remaining_files:
+                    target_path = (self.uploads_dir / stored_filename).resolve()
+                    if (
+                        target_path.parent == self.uploads_dir.resolve()
+                        and target_path.is_file()
+                    ):
+                        target_path.unlink()
+                        file_removed = True
 
         return True, file_removed

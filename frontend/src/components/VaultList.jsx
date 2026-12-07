@@ -273,6 +273,11 @@ export default function VaultList({
                         <span className="shrink-0 border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
                           {getExtensionLabel(item)}
                         </span>
+                        {isSearchActive && item.matched_page > 0 && (
+                          <span className="shrink-0 border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                            Page {item.matched_page}
+                          </span>
+                        )}
                       </div>
 
                       <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#878176]">
@@ -317,12 +322,30 @@ export default function VaultList({
                           </div>
                         </div>
 
-                        <span className="font-mono text-[10px] tabular-nums text-[#878176]">
-                          sem {Number(item.semantic_score || 0).toFixed(2)}
-                          {item.keyword_boost > 0
-                            ? ` · kw +${Number(item.keyword_boost).toFixed(2)}`
-                            : ''}
-                        </span>
+                        <div
+                          className="flex flex-wrap items-center gap-2 font-mono text-[10px] tabular-nums text-[#878176]"
+                          title={
+                            typeof item.rrf_score === 'number'
+                              ? `Reciprocal Rank Fusion: ${item.rrf_score.toFixed(4)}`
+                              : undefined
+                          }
+                        >
+                          <span className="border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 text-[#57534B]">
+                            Semantic {Number(item.semantic_score || 0).toFixed(2)}
+                          </span>
+                          <span
+                            className={`border px-1.5 py-0.5 ${
+                              Number(item.lexical_score || 0) > 0
+                                ? 'border-[#E8C4B9] bg-[#FBF1EE] text-[#B84323]'
+                                : 'border-[#DFD9CD] bg-[#FAF9F5] text-[#878176]'
+                            }`}
+                          >
+                            BM25{' '}
+                            {Number(item.lexical_score || 0) > 0
+                              ? Number(item.lexical_score).toFixed(2)
+                              : '—'}
+                          </span>
+                        </div>
 
                         {item.matched_terms?.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1">
