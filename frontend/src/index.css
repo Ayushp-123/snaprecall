@@ -10,6 +10,11 @@
   html {
     font-family: var(--font-sans);
     background-color: #F6F4EE;
+    background-image: radial-gradient(
+      circle at 50% 0%,
+      rgba(184, 67, 35, 0.045) 0%,
+      rgba(246, 244, 238, 0) 52%
+    );
     color: #181715;
   }
 
@@ -25,7 +30,7 @@
 
   ::-webkit-scrollbar-thumb {
     background: #CCC4B4;
-    border-radius: 4px;
+    border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {

@@ -100,6 +100,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Refined `SearchHeader.jsx` active/focus states and `/` keyboard hint, and added a persistent **List / Grid** layout toggle (`GridThumb` cards + enhanced search result cards and score/page pills) in `VaultList.jsx`.
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`12 passed, 0 failed`), `npm run build` (`built in 3.77s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 18.08s`).
 
+## Visual Craft & Product Identity Upgrade
+- [x] Upgraded visual craft and depth across `index.css`, `SearchHeader.jsx`, `IngestPanel.jsx`, `RecentStrip.jsx`, `VaultList.jsx`, `DetailInspector.jsx`, and the `All Files` drawer (`App.jsx`) using `rounded-xl`/`rounded-2xl` surface hierarchy, `rounded-full` status/tag/score pills, subtle layered archival shadows, warm `#F6F4EE` top radiance, `#B84323` accent states, and an integrated command-bar search header.
+- [x] Updated `deriveQuickQueries()` in `src/utils/format.js` to sample terms round-robin across distinct vault records and split underscore/hyphen filename stems cleanly, and balanced the companion column in `RecentStrip.jsx` with a compact local vault status pill row (`Ready · N indexed` + `img / pdf / note` breakdown).
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`12 passed, 0 failed`), `npm run build` (`built in 4.97s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 22.96s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.

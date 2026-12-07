@@ -53,25 +53,25 @@ export default function SearchHeader({
   const isHealthy = Boolean(health && health.status === 'ok');
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#DFD9CD] bg-[#F6F4EE]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[#E3DDD0] bg-[#F6F4EE]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-4">
         {/* Wordmark & Health Dot */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-2.5">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               onClearSearch();
             }}
-            className="flex items-center gap-2 group focus:outline-none"
+            className="group flex items-center gap-2.5 focus:outline-none"
           >
             <span
-              className="flex h-7 w-7 items-center justify-center border border-[#181715] bg-[#FFFFFF] text-[#181715] transition-colors group-hover:border-[#B84323]"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#DFD9CD] bg-[#FFFFFF] text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.06)] transition-all duration-150 group-hover:border-[#B84323] group-hover:shadow-[0_2px_8px_rgba(184,67,35,0.16)]"
               aria-hidden="true"
             >
               <svg
-                width="14"
-                height="14"
+                width="15"
+                height="15"
                 viewBox="0 0 16 16"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -81,19 +81,20 @@ export default function SearchHeader({
                   y="2"
                   width="12"
                   height="12"
+                  rx="2.5"
                   stroke="currentColor"
                   strokeWidth="1.4"
                 />
-                <circle cx="8" cy="8" r="2.2" fill="#B84323" />
+                <circle cx="8" cy="8" r="2.3" fill="#B84323" />
               </svg>
             </span>
-            <span className="font-serif text-[21px] font-medium leading-none tracking-[-0.02em] text-[#181715]">
+            <span className="font-serif text-[22px] font-medium leading-none tracking-[-0.025em] text-[#181715]">
               SnapRecall
             </span>
           </a>
 
           <span
-            className={`h-2 w-2 rounded-full ${
+            className={`h-2 w-2 rounded-full ring-2 ring-[#FFFFFF] ${
               healthError
                 ? 'bg-[#B84323]'
                 : isHealthy
@@ -105,44 +106,56 @@ export default function SearchHeader({
           />
         </div>
 
-        {/* All Files Trigger (right on mobile row 1, right edge on desktop) */}
-        <div className="order-2 ml-auto flex items-center lg:order-3 lg:ml-0 shrink-0">
+        {/* All Files Trigger */}
+        <div className="order-2 ml-auto flex shrink-0 items-center lg:order-3 lg:ml-0">
           <button
             type="button"
             onClick={onToggleVault}
             aria-expanded={vaultOpen}
-            className={`inline-flex h-9 items-center gap-1.5 border px-3 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+            className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/30 ${
               vaultOpen
-                ? 'border-[#B84323] bg-[#B84323] text-white shadow-[0_1px_2px_rgba(184,67,35,0.2)]'
-                : 'border-[#CFC8B9] bg-[#FFFFFF] text-[#181715] hover:border-[#181715] hover:bg-[#FAF9F5]'
+                ? 'border-[#B84323] bg-[#B84323] text-white shadow-[0_2px_8px_rgba(184,67,35,0.28)]'
+                : 'border-[#D8D1C3] bg-[#FFFFFF] text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.05)] hover:border-[#B84323]/60 hover:bg-[#FAF9F5]'
             }`}
           >
-            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <FolderOpen
+              className={`h-3.5 w-3.5 ${vaultOpen ? 'text-white' : 'text-[#B84323]'}`}
+              aria-hidden="true"
+            />
             <span>All Files</span>
             <span
-              className={`font-mono text-[11px] tabular-nums ${
-                vaultOpen ? 'text-[#FDECE7]' : 'text-[#878176]'
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
+                vaultOpen
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#EFECE4] text-[#57534B]'
               }`}
             >
-              ({totalCount})
+              {totalCount}
             </span>
           </button>
         </div>
 
-        {/* Search Input */}
+        {/* Integrated Command Search Bar */}
         <form
           onSubmit={handleFormSubmit}
-          className="order-3 flex w-full items-center gap-2 lg:order-2 lg:flex-1"
+          className="order-3 w-full lg:order-2 lg:flex-1"
           role="search"
           aria-label="Search vault"
         >
-          <div className="relative flex flex-1 items-center">
+          <div
+            className={`flex items-center gap-1.5 rounded-xl border bg-[#FFFFFF] p-1 shadow-[0_1px_3px_rgba(24,23,21,0.05)] transition-all duration-150 focus-within:border-[#B84323] focus-within:ring-4 focus-within:ring-[#B84323]/12 ${
+              isSearchActive
+                ? 'border-[#B84323]/55'
+                : 'border-[#CFC8B9] hover:border-[#B3AC9E]'
+            }`}
+          >
             <Search
-              className={`pointer-events-none absolute left-3 h-4 w-4 transition-colors ${
+              className={`ml-2 h-4 w-4 shrink-0 transition-colors duration-150 ${
                 isSearchActive ? 'text-[#B84323]' : 'text-[#878176]'
               }`}
               aria-hidden="true"
             />
+
             <input
               ref={inputRef}
               type="text"
@@ -152,36 +165,32 @@ export default function SearchHeader({
               onKeyDown={handleInputKeyDown}
               placeholder="Search..."
               aria-label="Search vault"
-              className={`h-9 w-full border bg-[#FFFFFF] pl-9 pr-10 text-sm text-[#181715] placeholder:text-[#878176] transition-all focus:border-[#B84323] focus:outline-none focus:ring-2 focus:ring-[#B84323]/15 ${
-                isSearchActive ? 'border-[#9B9385]' : 'border-[#CFC8B9]'
-              }`}
+              className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-sm text-[#181715] placeholder:text-[#878176] focus:outline-none"
             />
 
-            <div className="absolute right-2 flex items-center">
-              {queryInput ? (
-                <button
-                  type="button"
-                  onClick={onClearSearch}
-                  aria-label="Clear search"
-                  className="flex h-6 w-6 items-center justify-center text-[#57534B] transition-colors hover:text-[#181715] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              ) : (
-                <kbd className="hidden sm:inline-flex items-center border border-[#DFD9CD] bg-[#F6F4EE] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#878176]">
-                  /
-                </kbd>
-              )}
-            </div>
-          </div>
+            {queryInput ? (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                aria-label="Clear search"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534B] transition-colors duration-150 hover:bg-[#EFECE4] hover:text-[#181715] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <kbd className="hidden sm:inline-flex items-center rounded-md border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#878176]">
+                /
+              </kbd>
+            )}
 
-          <button
-            type="submit"
-            disabled={!queryInput.trim() && !isSearchActive}
-            className="h-9 shrink-0 border border-[#181715] bg-[#181715] px-3.5 text-xs font-medium text-[#F6F4EE] transition-all hover:border-[#B84323] hover:bg-[#B84323] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/30 disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
-          >
-            {isSearching ? '...' : 'Search'}
-          </button>
+            <button
+              type="submit"
+              disabled={!queryInput.trim() && !isSearchActive}
+              className="h-8 shrink-0 rounded-lg bg-[#181715] px-3.5 text-xs font-medium text-[#F6F4EE] transition-all duration-150 hover:bg-[#B84323] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/30 disabled:cursor-not-allowed disabled:bg-[#EFECE4] disabled:text-[#878176]"
+            >
+              {isSearching ? '...' : 'Search'}
+            </button>
+          </div>
         </form>
       </div>
     </header>

@@ -27,7 +27,7 @@ function MediaThumb({ item }) {
 
   if (item.file_type === 'image') {
     return (
-      <div className="relative h-16 w-20 shrink-0 overflow-hidden border border-[#DFD9CD] bg-[#EFECE4]">
+      <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#DFD9CD] bg-[#EFECE4]">
         <img
           src={resolveFileUrl(item.file_url)}
           alt={item.filename}
@@ -39,7 +39,7 @@ function MediaThumb({ item }) {
   }
 
   return (
-    <div className="flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-1 border border-[#DFD9CD] bg-[#FAF9F5] text-[#57534B]">
+    <div className="flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-[#DFD9CD] bg-[#FAF8F3] text-[#57534B]">
       {item.file_type === 'pdf' ? (
         <FileText className="h-4 w-4 text-[#B84323]" />
       ) : (
@@ -64,7 +64,7 @@ function GridThumb({ item }) {
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
         />
-        <span className="absolute right-2 top-2 border border-[#DFD9CD] bg-[#FFFFFF]/90 px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-[#57534B]">
+        <span className="absolute right-2 top-2 rounded-full border border-[#DFD9CD] bg-[#FFFFFF]/90 px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#57534B]">
           {extLabel}
         </span>
       </div>
@@ -72,14 +72,14 @@ function GridThumb({ item }) {
   }
 
   return (
-    <div className="flex h-28 w-full flex-col justify-between border-b border-[#EFECE4] bg-[#FAF9F5] p-3">
+    <div className="flex h-28 w-full flex-col justify-between border-b border-[#EFECE4] bg-[#FAF8F3] p-3">
       <div className="flex items-center justify-between gap-2">
         {item.file_type === 'pdf' ? (
           <FileText className="h-4 w-4 shrink-0 text-[#B84323]" />
         ) : (
           <StickyNote className="h-4 w-4 shrink-0 text-[#57534B]" />
         )}
-        <span className="border border-[#DFD9CD] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase text-[#57534B]">
+        <span className="rounded-full border border-[#DFD9CD] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#57534B]">
           {extLabel}
         </span>
       </div>
@@ -115,12 +115,12 @@ export default function VaultList({
         {[1, 2, 3].map((n) => (
           <div
             key={n}
-            className="flex gap-3 border border-[#DFD9CD] bg-[#FFFFFF] p-3 animate-pulse"
+            className="flex gap-3.5 rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] p-3.5 animate-pulse"
           >
-            <div className="h-16 w-20 shrink-0 bg-[#EFECE4]" />
+            <div className="h-16 w-20 shrink-0 rounded-xl bg-[#EFECE4]" />
             <div className="flex-1 space-y-2 py-1">
-              <div className="h-3.5 w-1/3 bg-[#EFECE4]" />
-              <div className="h-3 w-5/6 bg-[#F4F1EA]" />
+              <div className="h-3.5 w-1/3 rounded bg-[#EFECE4]" />
+              <div className="h-3 w-5/6 rounded bg-[#F4F1EA]" />
             </div>
           </div>
         ))}
@@ -132,7 +132,7 @@ export default function VaultList({
     return (
       <div
         role="alert"
-        className="border border-[#E5A999] bg-[#FBF1EE] p-4 text-xs text-[#8F2D13]"
+        className="rounded-2xl border border-[#E5A999] bg-[#FBF1EE] p-4 text-xs text-[#8F2D13]"
       >
         {error}
       </div>
@@ -148,12 +148,12 @@ export default function VaultList({
     <div>
       {/* Search Results Header (shown in search mode; drawer supplies header in vault mode) */}
       {mode === 'search' && (
-        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#DFD9CD] pb-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3DDD0] pb-3">
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h1 className="font-serif text-2xl font-medium tracking-[-0.01em] text-[#181715]">
+            <h1 className="font-serif text-2xl font-medium tracking-[-0.015em] text-[#181715]">
               Results ({items.length})
             </h1>
-            <span className="border border-[#DFD9CD] bg-[#FFFFFF] px-2 py-0.5 font-mono text-xs text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.03)]">
+            <span className="rounded-full border border-[#DFD9CD] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-xs text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.03)]">
               “{activeQuery}”
             </span>
           </div>
@@ -161,7 +161,7 @@ export default function VaultList({
           <button
             type="button"
             onClick={onClearSearch}
-            className="inline-flex h-8 items-center gap-1.5 border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] transition-colors hover:border-[#181715] hover:bg-[#181715] hover:text-[#F6F4EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.04)] transition-all duration-150 hover:border-[#181715] hover:bg-[#181715] hover:text-[#F6F4EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
           >
             <RotateCcw className="h-3 w-3" />
             Clear
@@ -171,7 +171,7 @@ export default function VaultList({
 
       {/* Filter Pills + Vault Grid/List View Switcher */}
       {(mode === 'vault' || unfilteredSearchCount > 0) && (
-        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="group"
@@ -186,10 +186,10 @@ export default function VaultList({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChangeTypeFilter?.(filter.id)}
-                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                     active
-                      ? 'border-[#B84323] bg-[#B84323] font-medium text-white shadow-[0_1px_2px_rgba(184,67,35,0.18)]'
-                      : 'border-[#DFD9CD] bg-[#FFFFFF] text-[#57534B] hover:border-[#181715] hover:text-[#181715]'
+                      ? 'border-[#B84323] bg-[#B84323] font-medium text-white shadow-[0_2px_6px_rgba(184,67,35,0.22)]'
+                      : 'border-[#DFD9CD] bg-[#FFFFFF] text-[#57534B] hover:border-[#B84323]/55 hover:text-[#181715]'
                   }`}
                 >
                   <span>{filter.label}</span>
@@ -209,20 +209,25 @@ export default function VaultList({
             <div
               role="group"
               aria-label="Vault layout"
-              className="inline-flex shrink-0 items-center border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
+              className="inline-flex shrink-0 items-center rounded-xl border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
             >
               <button
                 type="button"
                 aria-label="List view"
                 aria-pressed={effectiveViewMode === 'list'}
                 onClick={() => onChangeViewMode?.('list')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                className={`inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-[11px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                   effectiveViewMode === 'list'
-                    ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.06)]'
-                    : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+                    ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.06)]'
+                    : 'text-[#57534B] hover:text-[#181715]'
                 }`}
               >
-                <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+                <LayoutList
+                  className={`h-3.5 w-3.5 ${
+                    effectiveViewMode === 'list' ? 'text-[#B84323]' : ''
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>List</span>
               </button>
               <button
@@ -230,13 +235,18 @@ export default function VaultList({
                 aria-label="Grid view"
                 aria-pressed={effectiveViewMode === 'grid'}
                 onClick={() => onChangeViewMode?.('grid')}
-                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                className={`inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1 text-[11px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                   effectiveViewMode === 'grid'
-                    ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.06)]'
-                    : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+                    ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.06)]'
+                    : 'text-[#57534B] hover:text-[#181715]'
                 }`}
               >
-                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <LayoutGrid
+                  className={`h-3.5 w-3.5 ${
+                    effectiveViewMode === 'grid' ? 'text-[#B84323]' : ''
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>Grid</span>
               </button>
             </div>
@@ -247,7 +257,7 @@ export default function VaultList({
       {/* Empty States */}
       {items.length === 0 ? (
         isSearchActive ? (
-          <div className="border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-10 text-center">
+          <div className="rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-10 text-center shadow-[0_1px_2px_rgba(24,23,21,0.04)]">
             <SearchX className="mx-auto mb-2.5 h-6 w-6 text-[#878176]" />
             <p className="font-serif text-lg font-medium text-[#181715]">
               No matches for “{activeQuery}”
@@ -257,7 +267,7 @@ export default function VaultList({
                 <button
                   type="button"
                   onClick={onResetTypeFilter}
-                  className="inline-flex h-8 items-center border border-[#B84323] bg-[#B84323] px-3 text-xs font-medium text-white hover:bg-[#9D361A]"
+                  className="inline-flex h-8.5 items-center rounded-xl border border-[#B84323] bg-[#B84323] px-3 text-xs font-medium text-white shadow-[0_2px_6px_rgba(184,67,35,0.2)] transition-all duration-150 hover:bg-[#9D361A]"
                 >
                   Show all ({unfilteredSearchCount})
                 </button>
@@ -265,30 +275,30 @@ export default function VaultList({
               <button
                 type="button"
                 onClick={onClearSearch}
-                className="inline-flex h-8 items-center border border-[#181715] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] hover:bg-[#181715] hover:text-white"
+                className="inline-flex h-8.5 items-center rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] transition-all duration-150 hover:border-[#181715] hover:bg-[#181715] hover:text-white"
               >
                 Clear
               </button>
             </div>
           </div>
         ) : totalVaultCount === 0 ? (
-          <div className="border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-10 text-center">
+          <div className="rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-10 text-center">
             <p className="font-serif text-lg text-[#181715]">No files yet.</p>
           </div>
         ) : (
-          <div className="border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-8 text-center">
+          <div className="rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] px-5 py-8 text-center">
             <p className="text-sm text-[#57534B]">No items in this category.</p>
             <button
               type="button"
               onClick={onResetTypeFilter}
-              className="mt-3 inline-flex h-8 items-center border border-[#181715] px-3 text-xs font-medium text-[#181715] hover:bg-[#181715] hover:text-white"
+              className="mt-3 inline-flex h-8.5 items-center rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] transition-all duration-150 hover:border-[#181715] hover:bg-[#181715] hover:text-white"
             >
               Show all ({totalVaultCount})
             </button>
           </div>
         )
       ) : effectiveViewMode === 'grid' ? (
-        <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <ul className="grid grid-cols-2 gap-3">
           {items.map((item) => {
             const isSelected = selectedId === item.id;
             const bodyText = item.preview || item.note;
@@ -297,10 +307,10 @@ export default function VaultList({
                 <button
                   type="button"
                   onClick={() => onSelectItem(item)}
-                  className={`group flex h-full min-w-0 w-full flex-col overflow-hidden border text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                  className={`group flex h-full min-w-0 w-full flex-col overflow-hidden rounded-xl border text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                     isSelected
-                      ? 'border-[#B84323] bg-[#FBF8F4]'
-                      : 'border-[#DFD9CD] bg-[#FFFFFF] hover:border-[#9B9385] hover:shadow-[0_2px_6px_rgba(24,23,21,0.05)]'
+                      ? 'border-[#B84323] bg-[#FBF8F4] shadow-[0_2px_10px_rgba(184,67,35,0.12)]'
+                      : 'border-[#E0D9CA] bg-[#FFFFFF] hover:-translate-y-[1px] hover:border-[#B84323]/55 hover:shadow-[0_6px_16px_-8px_rgba(24,23,21,0.12)]'
                   }`}
                 >
                   <GridThumb item={item} />
@@ -335,7 +345,7 @@ export default function VaultList({
           })}
         </ul>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="space-y-3">
           {items.map((item) => {
             const isSelected = selectedId === item.id;
             const itemTerms = isSearchActive
@@ -354,10 +364,10 @@ export default function VaultList({
                 <button
                   type="button"
                   onClick={() => onSelectItem(item)}
-                  className={`group flex w-full items-start gap-3.5 border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                  className={`group flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                     isSelected
-                      ? 'border-[#B84323] bg-[#FBF8F4] shadow-[0_1px_3px_rgba(184,67,35,0.1)]'
-                      : 'border-[#DFD9CD] bg-[#FFFFFF] hover:border-[#9B9385] hover:shadow-[0_2px_8px_rgba(24,23,21,0.04)]'
+                      ? 'border-[#B84323] bg-[#FBF8F4] shadow-[0_2px_10px_rgba(184,67,35,0.12)]'
+                      : 'border-[#E0D9CA] bg-[#FFFFFF] hover:-translate-y-[1px] hover:border-[#B84323]/50 hover:shadow-[0_8px_20px_-10px_rgba(24,23,21,0.12)]'
                   }`}
                 >
                   <MediaThumb item={item} />
@@ -368,11 +378,11 @@ export default function VaultList({
                         <span className="truncate text-sm font-semibold text-[#181715] group-hover:text-[#B84323]">
                           <HighlightText text={item.filename} terms={itemTerms} />
                         </span>
-                        <span className="shrink-0 border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
+                        <span className="shrink-0 rounded-full border border-[#DFD9CD] bg-[#FAF8F3] px-2 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
                           {getExtensionLabel(item)}
                         </span>
                         {isSearchActive && item.matched_page > 0 && (
-                          <span className="shrink-0 border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                          <span className="shrink-0 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
                             Page {item.matched_page}
                           </span>
                         )}
@@ -396,18 +406,18 @@ export default function VaultList({
                     )}
 
                     {isSearchActive && scorePercent !== null && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#EFECE4] pt-2 font-mono text-[10px] tabular-nums text-[#878176]">
-                        <span className="border border-[#E8C4B9] bg-[#FBF1EE] px-1.5 py-0.5 font-semibold text-[#B84323]">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#EFECE4] pt-2 font-mono text-[10px] tabular-nums text-[#878176]">
+                        <span className="rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-semibold text-[#B84323]">
                           {scorePercent}%
                         </span>
-                        <span className="border border-[#DFD9CD] bg-[#FAF9F5] px-1.5 py-0.5 text-[#57534B]">
+                        <span className="rounded-full border border-[#DFD9CD] bg-[#FAF8F3] px-2 py-0.5 text-[#57534B]">
                           Semantic {Number(item.semantic_score || 0).toFixed(2)}
                         </span>
                         <span
-                          className={`border px-1.5 py-0.5 ${
+                          className={`rounded-full border px-2 py-0.5 ${
                             Number(item.lexical_score || 0) > 0
                               ? 'border-[#E8C4B9] bg-[#FBF1EE] text-[#B84323]'
-                              : 'border-[#DFD9CD] bg-[#FAF9F5] text-[#878176]'
+                              : 'border-[#DFD9CD] bg-[#FAF8F3] text-[#878176]'
                           }`}
                         >
                           BM25{' '}
@@ -416,7 +426,7 @@ export default function VaultList({
                             : '—'}
                         </span>
                         {typeof item.rrf_score === 'number' && (
-                          <span className="text-[#57534B]">
+                          <span className="px-1 text-[#57534B]">
                             RRF {Number(item.rrf_score).toFixed(3)}
                           </span>
                         )}

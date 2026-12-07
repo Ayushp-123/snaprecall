@@ -150,7 +150,7 @@ test('hasContextTag and toggleContextTag cleanly add and remove one-tap tags', (
   assert.equal(note, 'See error screenshot');
 });
 
-test('deriveQuickQueries extracts non-boilerplate keywords from vault items', () => {
+test('deriveQuickQueries extracts diverse non-boilerplate keywords across items', () => {
   assert.deepEqual(deriveQuickQueries([]), []);
   const queries = deriveQuickQueries(
     [
@@ -164,11 +164,19 @@ test('deriveQuickQueries extracts non-boilerplate keywords from vault items', ()
         note: '',
         preview: 'uvicorn worker settings and healthcheck',
       },
+      {
+        filename: 'firebase_auth.pdf',
+        note: 'OAuth callback failure',
+        preview: 'FirebaseOptions initialization check',
+      },
+      {
+        filename: 'billing_receipt.png',
+        note: 'Cloudflare invoice renewal',
+        preview: 'Payment total 49 USD',
+      },
     ],
     4
   );
-  assert.equal(queries.includes('Postgres'), true);
-  assert.equal(queries.includes('connection'), true);
-  assert.equal(queries.includes('timeout'), true);
-  assert.equal(queries.length, 4);
+  // Expects one distinct lead term from each of the 4 vault items rather than clustering on item 1
+  assert.deepEqual(queries, ['Postgres', 'docker', 'OAuth', 'Cloudflare']);
 });

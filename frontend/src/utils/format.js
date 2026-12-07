@@ -223,11 +223,14 @@ const STOP_QUERY_WORDS = new Set([
   'items',
   'just',
   'line',
+  'link',
   'local',
   'localhost',
   'more',
+  'none',
   'note',
   'notes',
+  'null',
   'other',
   'page',
   'pages',
@@ -241,6 +244,7 @@ const STOP_QUERY_WORDS = new Set([
   'search',
   'selected',
   'should',
+  'snippet',
   'some',
   'status',
   'text',
@@ -252,6 +256,9 @@ const STOP_QUERY_WORDS = new Set([
   'those',
   'through',
   'title',
+  'true',
+  'false',
+  'undefined',
   'untitled',
   'using',
   'vault',
@@ -273,9 +280,37 @@ function extractCandidateTokens(text = '') {
     .filter((tok) => {
       if (tok.length < 4 || tok.length > 16) return false;
       if (/^\d+$/.test(tok)) return false;
+      if (/^[0-9a-f]{7,}$/i.test(tok) && /\d/.test(tok)) return false;
       if (!/[A-Za-z]/.test(tok)) return false;
       return !STOP_QUERY_WORDS.has(tok.toLowerCase());
     });
+}
+
+function collectItemTerms(item) {
+  const seen = new Set();
+  const ordered = [];
+
+  const pushUnique = (tok) => {
+    const lower = tok.toLowerCase();
+    if (seen.has(lower)) return;
+    seen.add(lower);
+    ordered.push(tok);
+  };
+
+  for (const tok of extractCandidateTokens(item?.note || '')) {
+    pushUnique(tok);
+  }
+  const stem = String(item?.filename || '')
+    .replace(/\.[A-Za-z0-9]{1,5}$/, '')
+    .replace(/[_-]+/g, ' ');
+  for (const tok of extractCandidateTokens(stem)) {
+    pushUnique(tok);
+  }
+  for (const tok of extractCandidateTokens(item?.preview || '')) {
+    pushUnique(tok);
+  }
+
+  return ordered;
 }
 
 export function deriveQuickQueries(items = [], limit = 4) {
@@ -283,39 +318,29 @@ export function deriveQuickQueries(items = [], limit = 4) {
     return [];
   }
 
-  const seen = new Set();
+  const perItemBuckets = items.map(collectItemTerms).filter((b) => b.length > 0);
+  if (perItemBuckets.length === 0) return [];
+
+  const seenGlobal = new Set();
   const candidates = [];
+  const cursors = new Array(perItemBuckets.length).fill(0);
 
-  function pushToken(token) {
-    const lower = token.toLowerCase();
-    if (seen.has(lower)) return;
-    seen.add(lower);
-    candidates.push(token);
-  }
-
-  // Pass 1: user-authored context notes (highest relevance per item)
-  for (const item of items) {
-    for (const tok of extractCandidateTokens(item?.note || '')) {
-      pushToken(tok);
-      if (candidates.length >= limit) return candidates;
-    }
-  }
-
-  // Pass 2: filename stems (skipping timestamps and extensions)
-  for (const item of items) {
-    const rawName = String(item?.filename || '');
-    const stem = rawName.replace(/\.[A-Za-z0-9]{1,5}$/, '');
-    for (const tok of extractCandidateTokens(stem)) {
-      pushToken(tok);
-      if (candidates.length >= limit) return candidates;
-    }
-  }
-
-  // Pass 3: extracted preview snippets
-  for (const item of items) {
-    for (const tok of extractCandidateTokens(item?.preview || '')) {
-      pushToken(tok);
-      if (candidates.length >= limit) return candidates;
+  // Round-robin across distinct vault items so chips span varied records first
+  let progressed = true;
+  while (candidates.length < limit && progressed) {
+    progressed = false;
+    for (let i = 0; i < perItemBuckets.length && candidates.length < limit; i += 1) {
+      const bucket = perItemBuckets[i];
+      while (cursors[i] < bucket.length) {
+        const tok = bucket[cursors[i]++];
+        const lower = tok.toLowerCase();
+        if (!seenGlobal.has(lower)) {
+          seenGlobal.add(lower);
+          candidates.push(tok);
+          progressed = true;
+          break;
+        }
+      }
     }
   }
 

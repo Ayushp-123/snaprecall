@@ -270,7 +270,10 @@ export default function App() {
               <RecentStrip
                 items={vaultItems}
                 totalCount={vaultItems.length}
+                typeCounts={vaultTypeCounts}
                 quickQueries={quickQueries}
+                health={health}
+                healthError={healthError}
                 isLoading={isLoadingVault}
                 onSelectItem={setSelectedItem}
                 onOpenVault={() => setVaultOpen(true)}
@@ -284,7 +287,7 @@ export default function App() {
       {/* On-Demand All Files Drawer / Sheet */}
       {vaultOpen && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#181715]/35 backdrop-blur-[1px]"
+          className="fixed inset-0 z-40 flex justify-end bg-[#181715]/30 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="All files"
@@ -294,14 +297,14 @@ export default function App() {
             }
           }}
         >
-          <aside className="flex h-full w-full max-w-2xl flex-col border-l border-[#DFD9CD] bg-[#F6F4EE]">
-            <div className="flex items-center justify-between gap-3 border-b border-[#DFD9CD] bg-[#FFFFFF] px-5 py-3.5">
+          <aside className="flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-[#DFD9CD] bg-[#F6F4EE] shadow-2xl md:rounded-l-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-[#E3DDD0] bg-[#FAF8F3] px-5 py-3.5">
               <div className="flex items-baseline gap-2">
                 <h2 className="font-serif text-xl font-medium text-[#181715]">
                   All Files
                 </h2>
-                <span className="font-mono text-xs tabular-nums text-[#878176]">
-                  ({vaultItems.length})
+                <span className="rounded-full bg-[#EFECE4] px-2 py-0.5 font-mono text-xs tabular-nums text-[#57534B]">
+                  {vaultItems.length}
                 </span>
               </div>
 
@@ -309,7 +312,7 @@ export default function App() {
                 type="button"
                 onClick={() => setVaultOpen(false)}
                 aria-label="Close all files"
-                className="inline-flex h-8 items-center gap-1 border border-[#CFC8B9] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#57534B] transition-colors hover:border-[#181715] hover:text-[#181715]"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#57534B] shadow-[0_1px_2px_rgba(24,23,21,0.04)] transition-all duration-150 hover:border-[#181715] hover:text-[#181715]"
               >
                 <X className="h-3.5 w-3.5" />
                 Close
