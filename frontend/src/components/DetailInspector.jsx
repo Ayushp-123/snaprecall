@@ -5,10 +5,7 @@ import {
   Check,
   Copy,
   ExternalLink,
-  Hash,
-  Layers,
   Loader2,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,6 +18,7 @@ import {
   getTypeLabel,
 } from '../utils/format';
 import HighlightText from './HighlightText';
+import MatchBadge from './MatchBadge';
 
 export default function DetailInspector({
   item,
@@ -59,7 +57,7 @@ export default function DetailInspector({
 
   const fileHref = resolveFileUrl(item.file_url);
   const pdfHref =
-    item.file_type === 'pdf' && item.matched_page > 0
+    fileHref && item.file_type === 'pdf' && item.matched_page > 0
       ? `${fileHref}#page=${item.matched_page}`
       : fileHref;
   const hasSearchScores = typeof item.rrf_score === 'number';
@@ -135,19 +133,21 @@ export default function DetailInspector({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <a
-              href={pdfHref}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition-all duration-150 hover:border-[#B84323]/60 hover:text-[#B84323]"
-            >
-              <span>
-                {item.file_type === 'pdf' && item.matched_page > 0
-                  ? `Page ${item.matched_page}`
-                  : 'Open'}
-              </span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            {pdfHref && (
+              <a
+                href={pdfHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition-all duration-150 hover:border-[#B84323]/60 hover:text-[#B84323]"
+              >
+                <span>
+                  {item.file_type === 'pdf' && item.matched_page > 0
+                    ? `Page ${item.matched_page}`
+                    : 'Open'}
+                </span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -166,33 +166,18 @@ export default function DetailInspector({
             <div className="space-y-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {matchInfo?.kind === 'exact' ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] font-medium text-[#7A5218]">
-                      <Hash className="h-2.5 w-2.5" aria-hidden="true" />
-                      {matchInfo.label}
-                    </span>
-                  ) : matchInfo?.kind === 'hybrid' ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
-                      <Layers className="h-2.5 w-2.5" aria-hidden="true" />
-                      {matchInfo.label}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D8D0] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] font-medium text-[#256B4E]">
-                      <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-                      {matchInfo?.label || 'Semantic match'}
-                    </span>
-                  )}
+                  <MatchBadge match={matchInfo} />
 
                   <span className="rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#1C1B18]">
                     {Math.round((item.score || 0) * 100)}% relevance
                   </span>
                 </div>
 
-                {item.matched_page > 0 && (
+                {item.matched_page > 0 && pdfHref && (
                   <a
                     href={pdfHref}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323] hover:bg-[#B84323] hover:text-white"
                   >
                     <span>Cited Page {item.matched_page}</span>
@@ -254,12 +239,12 @@ export default function DetailInspector({
           )}
 
           {/* Source Preview */}
-          {item.file_type === 'image' ? (
+          {item.file_type === 'image' && fileHref ? (
             <div className="rounded-2xl border border-[#E3DFD5] bg-[#EFECE4]/70 p-2.5">
               <a
                 href={fileHref}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="block overflow-hidden rounded-xl"
               >
                 <img
@@ -269,7 +254,7 @@ export default function DetailInspector({
                 />
               </a>
             </div>
-          ) : item.file_type === 'pdf' ? (
+          ) : item.file_type === 'pdf' && pdfHref ? (
             <div className="overflow-hidden rounded-2xl border border-[#E3DFD5] bg-[#EFECE4]">
               <div className="flex items-center justify-between gap-2 border-b border-[#E3DFD5] bg-[#FAF8F3] px-3 py-2 font-mono text-[10px] text-[#5C5850]">
                 <span>
@@ -280,7 +265,7 @@ export default function DetailInspector({
                 <a
                   href={pdfHref}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-[#B84323] hover:underline"
                 >
                   <span>

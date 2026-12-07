@@ -1,3 +1,33 @@
+const CONTROL_CHARS_RE = /[\x00-\x1f\x7f]/;
+
+export function sanitizeSafeHref(rawUrl = '', { allowRelative = true } = {}) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return '';
+
+  if (trimmed.startsWith('/')) {
+    if (!allowRelative || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+      return '';
+    }
+    try {
+      const parsed = new URL(trimmed, 'http://snaprecall.local');
+      if (parsed.origin !== 'http://snaprecall.local') return '';
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return '';
+    }
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export function normalizeApiBase(rawBase = '') {
   return String(rawBase || '').trim().replace(/\/+$/, '');
 }
@@ -50,9 +80,14 @@ function normalizeOptions(options) {
 }
 
 export function resolveFileUrl(fileUrl, baseUrl = API_BASE) {
-  if (!fileUrl) return '';
-  if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
-  return buildApiUrl(fileUrl, baseUrl);
+  const trimmed = String(fileUrl || '').trim();
+  if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return '';
+  if (trimmed.startsWith('/')) {
+    const safeRel = sanitizeSafeHref(trimmed, { allowRelative: true });
+    if (!safeRel) return '';
+    return buildApiUrl(safeRel, baseUrl);
+  }
+  return sanitizeSafeHref(trimmed, { allowRelative: false });
 }
 
 export async function fetchHealth({ signal } = {}) {

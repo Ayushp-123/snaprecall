@@ -12,7 +12,12 @@ from typing import Any
 import chromadb
 from rank_bm25 import BM25Okapi
 
-from extractors import build_preview, chunk_document_segments
+from extractors import (
+    TextExtractionError,
+    build_preview,
+    chunk_document_segments,
+    resolve_upload_path,
+)
 from schemas import (
     DocumentRecord,
     SearchResultItem,
@@ -22,6 +27,7 @@ from schemas import (
 
 logger = logging.getLogger(__name__)
 
+_VALID_DOC_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _RAW_CODE_TOKEN_RE = re.compile(r"\w+(?:[@.:/-]\w+)*", re.UNICODE)
 _CAMEL_PART_RE = re.compile(
     r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[0-9]+"
@@ -430,10 +436,7 @@ class SnapRecallStore:
             overlap_words=self.chunk_overlap_words,
         )
 
-        target_path = (self.uploads_dir / stored_filename).resolve()
-        if target_path.parent != self.uploads_dir.resolve():
-            raise ValueError("Invalid stored filename target path.")
-
+        target_path = resolve_upload_path(self.uploads_dir, stored_filename)
         target_path.write_bytes(raw_bytes)
         try:
             chroma_ids: list[str] = []
@@ -688,6 +691,9 @@ class SnapRecallStore:
 
     def delete_item(self, doc_id: str) -> tuple[bool, bool]:
         """Delete all chunks for a parent doc_id and unlink file if unreferenced."""
+        if not _VALID_DOC_ID_RE.fullmatch(doc_id or ""):
+            raise KeyError(doc_id)
+
         chunk_matches = self._collection.get(
             where={"doc_id": doc_id},
             include=["metadatas"],
@@ -728,11 +734,11 @@ class SnapRecallStore:
 
             for stored_filename in stored_filenames:
                 if stored_filename not in remaining_files:
-                    target_path = (self.uploads_dir / stored_filename).resolve()
-                    if (
-                        target_path.parent == self.uploads_dir.resolve()
-                        and target_path.is_file()
-                    ):
+                    try:
+                        target_path = resolve_upload_path(self.uploads_dir, stored_filename)
+                    except TextExtractionError:
+                        continue
+                    if target_path.is_file():
                         target_path.unlink()
                         file_removed = True
 

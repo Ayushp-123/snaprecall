@@ -9,60 +9,13 @@ import {
   StickyNote,
   X,
 } from 'lucide-react';
-import { resolveFileUrl } from '../api';
 import {
   formatModelShortName,
   formatTimestamp,
   getExtensionLabel,
 } from '../utils/format';
 import IngestPanel from './IngestPanel';
-
-function RecentAddedThumb({ item }) {
-  const extLabel = getExtensionLabel(item);
-
-  if (item.file_type === 'image') {
-    return (
-      <div className="relative h-26 w-full overflow-hidden border-b border-[#EFECE4] bg-[#EFECE4]">
-        <img
-          src={resolveFileUrl(item.file_url)}
-          alt={item.filename}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-        />
-        <span className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-black/5" />
-        <span className="absolute right-2 top-2 rounded-full border border-[#E3DFD5] bg-[#FFFFFF]/90 px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#5C5850] backdrop-blur-xs">
-          {extLabel}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-26 w-full flex-col justify-between border-b border-[#EFECE4] bg-[#FAF8F3] p-3">
-      <div className="flex items-center justify-between gap-1.5">
-        <span
-          className={`flex h-6 w-6 items-center justify-center rounded-lg border ${
-            item.file_type === 'pdf'
-              ? 'border-[#E8C4B9] bg-[#FBF1EE] text-[#B84323]'
-              : 'border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850]'
-          }`}
-        >
-          {item.file_type === 'pdf' ? (
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </span>
-        <span className="rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#5C5850]">
-          {extLabel}
-        </span>
-      </div>
-      <p className="line-clamp-3 text-[11px] leading-[1.45] text-[#5C5850]">
-        {item.preview || item.note || 'Indexed locally'}
-      </p>
-    </div>
-  );
-}
+import MediaThumb from './MediaThumb';
 
 export default function HomeWorkspace({
   queryInput,
@@ -370,7 +323,7 @@ export default function HomeWorkspace({
                       onClick={() => onSelectItem(item)}
                       className="sr-card-interactive group flex min-w-0 w-full flex-col overflow-hidden rounded-2xl border border-[#E3DFD5] bg-[#FFFFFF] text-left shadow-[0_1px_2px_rgba(28,27,24,0.03)] hover:-translate-y-0.5 hover:border-[#B84323]/60 hover:shadow-[0_10px_24px_-10px_rgba(28,27,24,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
                     >
-                      <RecentAddedThumb item={item} />
+                      <MediaThumb item={item} variant="tile" />
                       <div className="min-w-0 p-3">
                         <p
                           className="truncate text-xs font-semibold text-[#1C1B18] group-hover:text-[#B84323]"
@@ -421,25 +374,7 @@ export default function HomeWorkspace({
                     onClick={() => onSelectItem(item)}
                     className="sr-card-interactive group flex w-full items-center gap-3 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3]/60 p-2 text-left hover:-translate-y-[1px] hover:border-[#B84323]/55 hover:bg-[#FFFFFF] hover:shadow-[0_6px_16px_-8px_rgba(28,27,24,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
                   >
-                    {item.file_type === 'image' ? (
-                      <img
-                        src={resolveFileUrl(item.file_url)}
-                        alt={item.filename}
-                        loading="lazy"
-                        className="h-10 w-12 shrink-0 rounded-lg border border-[#E3DFD5] bg-[#EFECE4] object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850]">
-                        {item.file_type === 'pdf' ? (
-                          <FileText
-                            className="h-4 w-4 text-[#B84323]"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <StickyNote className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </div>
-                    )}
+                    <MediaThumb item={item} variant="compact" />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">

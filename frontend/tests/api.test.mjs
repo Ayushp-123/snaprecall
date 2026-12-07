@@ -7,6 +7,7 @@ import {
   ingestQuickNote,
   normalizeApiBase,
   resolveFileUrl,
+  sanitizeSafeHref,
 } from '../src/api.js';
 
 test('normalizeApiBase, buildApiUrl, and resolveFileUrl handle trailing slashes', () => {
@@ -26,6 +27,24 @@ test('normalizeApiBase, buildApiUrl, and resolveFileUrl handle trailing slashes'
   );
   assert.equal(getConfiguredApiBase('https://api.example.com/'), 'https://api.example.com');
   assert.equal(getConfiguredApiBase(''), '');
+});
+
+test('sanitizeSafeHref and resolveFileUrl reject unsafe URL schemes and protocol-relative escapes', () => {
+  assert.equal(sanitizeSafeHref('javascript:alert(1)'), '');
+  assert.equal(sanitizeSafeHref('  JaVaScRiPt:alert(1) '), '');
+  assert.equal(sanitizeSafeHref('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(sanitizeSafeHref('file:///etc/passwd'), '');
+  assert.equal(sanitizeSafeHref('//evil.example.com/payload.png'), '');
+  assert.equal(sanitizeSafeHref('/\\evil.example.com'), '');
+  assert.equal(sanitizeSafeHref('/files/sample.png\x00.png'), '');
+
+  assert.equal(resolveFileUrl('javascript:alert(1)', ''), '');
+  assert.equal(resolveFileUrl('//evil.example.com/a.png', ''), '');
+  assert.equal(resolveFileUrl('/files/doc_1.pdf#page=3', ''), '/files/doc_1.pdf#page=3');
+  assert.equal(
+    resolveFileUrl('/files/doc_1.pdf#page=3', 'https://api.example.com/'),
+    'https://api.example.com/files/doc_1.pdf#page=3'
+  );
 });
 
 test('ingestFile surfaces duplicateOf on 409 and sends allow_duplicate when forced', async () => {

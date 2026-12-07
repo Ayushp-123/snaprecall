@@ -178,11 +178,16 @@ export default function App() {
     }
   }, []);
 
-  function handleQueryInputChange(nextValue) {
-    setQueryInput(nextValue);
+  const clearPendingSearch = useCallback(() => {
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
+      debounceTimer.current = null;
     }
+  }, []);
+
+  function handleQueryInputChange(nextValue) {
+    setQueryInput(nextValue);
+    clearPendingSearch();
     const trimmed = nextValue.trim();
     if (!trimmed) {
       executeSearch('');
@@ -195,25 +200,20 @@ export default function App() {
     }
   }
 
-  function handleSubmitSearch(rawQuery) {
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
+  function handleSubmitSearch(rawQuery, { syncInput = false } = {}) {
+    clearPendingSearch();
+    if (syncInput) {
+      setQueryInput(rawQuery);
     }
     executeSearch(rawQuery);
   }
 
   function handleQuickSearch(queryText) {
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-    }
-    setQueryInput(queryText);
-    executeSearch(queryText);
+    handleSubmitSearch(queryText, { syncInput: true });
   }
 
   function handleClearSearch() {
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-    }
+    clearPendingSearch();
     searchRequestSeq.current += 1;
     setQueryInput('');
     setActiveQuery('');

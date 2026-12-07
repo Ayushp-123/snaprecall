@@ -1,14 +1,8 @@
 import {
   ArrowUpRight,
-  FileText,
-  Hash,
-  Layers,
   RotateCcw,
   SearchX,
-  Sparkles,
-  StickyNote,
 } from 'lucide-react';
-import { resolveFileUrl } from '../api';
 import {
   classifySearchMatch,
   deriveHighlightTerms,
@@ -17,6 +11,8 @@ import {
   summarizeMatchBreakdown,
 } from '../utils/format';
 import HighlightText from './HighlightText';
+import MatchBadge from './MatchBadge';
+import MediaThumb from './MediaThumb';
 
 const FILTER_OPTIONS = [
   { id: 'all', label: 'All' },
@@ -24,63 +20,6 @@ const FILTER_OPTIONS = [
   { id: 'pdf', label: 'PDFs' },
   { id: 'note', label: 'Notes' },
 ];
-
-function ResultThumb({ item }) {
-  const extLabel = getExtensionLabel(item);
-
-  if (item.file_type === 'image') {
-    return (
-      <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E3DFD5] bg-[#EFECE4]">
-        <img
-          src={resolveFileUrl(item.file_url)}
-          alt={item.filename}
-          loading="lazy"
-          className="h-full w-full object-cover"
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3] text-[#5C5850]">
-      {item.file_type === 'pdf' ? (
-        <FileText className="h-4 w-4 text-[#B84323]" aria-hidden="true" />
-      ) : (
-        <StickyNote className="h-4 w-4 text-[#5C5850]" aria-hidden="true" />
-      )}
-      <span className="font-mono text-[10px] font-medium tracking-wider text-[#857F74]">
-        {extLabel}
-      </span>
-    </div>
-  );
-}
-
-function MatchTypeBadge({ match }) {
-  if (match.kind === 'exact') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] font-medium text-[#7A5218]">
-        <Hash className="h-2.5 w-2.5" aria-hidden="true" />
-        {match.label}
-      </span>
-    );
-  }
-
-  if (match.kind === 'hybrid') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
-        <Layers className="h-2.5 w-2.5" aria-hidden="true" />
-        {match.label}
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D8D0] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] font-medium text-[#256B4E]">
-      <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-      {match.label}
-    </span>
-  );
-}
 
 export default function SearchResultsView({
   items = [],
@@ -249,7 +188,7 @@ export default function SearchResultsView({
                       : 'border-[#E3DFD5] bg-[#FFFFFF] hover:-translate-y-[1px] hover:border-[#B84323]/55 hover:shadow-[0_8px_20px_-10px_rgba(28,27,24,0.12)]'
                   }`}
                 >
-                  <ResultThumb item={item} />
+                  <MediaThumb item={item} variant="row" />
 
                   <div className="min-w-0 flex-1">
                     {/* Filename + Ext + PDF Page + Date */}
@@ -290,7 +229,7 @@ export default function SearchResultsView({
                     {/* Match Type Badge + Retrieval Signal Telemetry */}
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE4] pt-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <MatchTypeBadge match={matchInfo} />
+                        <MatchBadge match={matchInfo} />
 
                         {scorePercent !== null && (
                           <span className="rounded-full border border-[#E3DFD5] bg-[#FAF8F3] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#1C1B18]">

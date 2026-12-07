@@ -944,3 +944,109 @@ def test_hosted_cors_origins_and_regex(tmp_path: Path, monkeypatch):
             res_preview.headers.get("access-control-allow-origin")
             == "https://snaprecall-git-main-demo.vercel.app"
         )
+
+
+def test_security_upload_limits_mime_checks_and_path_isolation(
+    tmp_path: Path, monkeypatch
+):
+    """Verify upload byte caps, MIME validation, path-escape blocking, and nosniff headers."""
+    monkeypatch.setenv("SNAPRECALL_MAX_UPLOAD_MB", "1")
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_security_limits",
+        enable_reranker=False,
+        max_file_size_bytes=512,
+    )
+    assert Settings().max_upload_mb == 1
+
+    # Place a secret outside uploads/ to prove traversal cannot read it
+    outside_secret = tmp_path / "secret.txt"
+    outside_secret.write_text("TOP_SECRET_VALUE", encoding="utf-8")
+
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        # 1. Oversized file (> 512 bytes) returns HTTP 413 cleanly
+        oversized = client.post(
+            "/api/ingest",
+            files={"file": ("big.txt", b"A" * 700, "text/plain")},
+            data={"note": ""},
+        )
+        assert oversized.status_code == 413
+
+        # 2. Disallowed MIME type for claimed extension -> 400
+        bad_mime = client.post(
+            "/api/ingest",
+            files={"file": ("spoof.png", b"<svg onload=alert(1)/>", "image/svg+xml")},
+            data={"note": "spoofed image"},
+        )
+        assert bad_mime.status_code == 400
+
+        bad_md_mime = client.post(
+            "/api/ingest",
+            files={"file": ("page.md", b"<script>alert(1)</script>", "text/html")},
+            data={"note": ""},
+        )
+        assert bad_md_mime.status_code == 400
+
+        # 3. Valid Markdown note containing literal <script> tag serves as text/plain + nosniff
+        safe_md = client.post(
+            "/api/ingest",
+            files={"file": ("note.md", b"Sample <script>alert(1)</script> snippet", "text/markdown")},
+            data={"note": ""},
+        )
+        assert safe_md.status_code == 201
+        served = client.get(safe_md.json()["file_url"])
+        assert served.status_code == 200
+        assert served.headers.get("x-content-type-options") == "nosniff"
+        assert served.headers.get("content-type", "").startswith("text/plain")
+
+        # 4. Path traversal under /files returns 404 without leaking outside file contents
+        for escape_path in (
+            "/files/../secret.txt",
+            "/files/%2e%2e/secret.txt",
+            "/files/subdir/item.txt",
+        ):
+            esc = client.get(escape_path)
+            assert esc.status_code == 404
+            assert "TOP_SECRET_VALUE" not in esc.text
+
+        # 5. Traversal doc_id on DELETE returns 404 cleanly without internal trace
+        bad_del = client.delete("/api/items/bad..id")
+        assert bad_del.status_code == 404
+        assert str(tmp_path) not in bad_del.text
+
+
+def test_note_ingestion_blocks_unsafe_url_schemes_and_control_chars(isolated_client):
+    """Verify note ingestion rejects javascript:/data:/file: URLs and raw control bytes."""
+    client, _ = isolated_client
+
+    for bad_content in (
+        "javascript:alert(document.cookie)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+        "Check [this link](javascript:alert(1))",
+        "ftp://internal.host/archive.tar.gz",
+        "Line one\x00null byte",
+    ):
+        res = client.post(
+            "/api/ingest/note",
+            json={"title": "Unsafe", "content": bad_content, "note": ""},
+        )
+        assert res.status_code == 400, f"Expected 400 for payload: {bad_content!r}"
+
+    # Safe https:// bookmark and developer snippet should succeed cleanly
+    ok_res = client.post(
+        "/api/ingest/note",
+        json={
+            "title": "FastAPI Security Docs",
+            "content": "https://fastapi.tiangolo.com/tutorial/security/",
+            "note": "reference",
+        },
+    )
+    assert ok_res.status_code == 201

@@ -1,21 +1,24 @@
 from __future__ import annotations
 
+import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse
 
 from config import Settings
 from extractors import (
     OCREngine,
     TextExtractionError,
-    classify_file_type,
     derive_note_filename,
     extract_document_segments,
+    resolve_upload_path,
     sanitize_filename,
+    validate_note_safety,
+    validate_upload_content_type,
 )
 from schemas import (
     DeleteResponse,
@@ -32,6 +35,20 @@ from store import (
     SnapRecallStore,
     compute_sha256,
 )
+
+logger = logging.getLogger(__name__)
+_HTTP_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+_SAFE_MEDIA_TYPES: dict[str, str] = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".pdf": "application/pdf",
+    ".txt": "text/plain; charset=utf-8",
+    ".md": "text/plain; charset=utf-8",
+}
 
 
 def _query_bool_flag(request: Request, name: str) -> bool:
@@ -51,6 +68,53 @@ def _duplicate_conflict_response(existing: DocumentRecord) -> JSONResponse:
             "duplicate_of": existing.model_dump(),
         },
     )
+
+
+async def _read_upload_bytes_limited(upload: UploadFile, max_bytes: int) -> bytes:
+    """Read an uploaded file in bounded chunks to prevent oversized memory spikes."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=_HTTP_413,
+                detail=f"File exceeds maximum local limit of {max_bytes // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _ingest_with_conflict_guard(
+    store: SnapRecallStore,
+    *,
+    allow_duplicate: bool,
+    digest: str,
+    raw_bytes: bytes,
+    display_filename: str,
+    stored_filename: str,
+    file_type: str,
+    full_text: str,
+    note: str,
+    segments: list[tuple[int, str]] | None = None,
+) -> DocumentRecord | JSONResponse:
+    try:
+        return store.ingest(
+            raw_bytes=raw_bytes,
+            display_filename=display_filename,
+            stored_filename=stored_filename,
+            file_type=file_type,
+            full_text=full_text,
+            note=note,
+            sha256=digest,
+            allow_duplicate=allow_duplicate,
+            segments=segments,
+        )
+    except DuplicateDocumentError as exc:
+        return _duplicate_conflict_response(exc.existing)
 
 
 def create_app(
@@ -112,11 +176,44 @@ def create_app(
         allow_headers=["*"],
     )
 
-    application.mount(
-        "/files",
-        StaticFiles(directory=str(cfg.uploads_dir)),
-        name="files",
-    )
+    @application.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        return response
+
+    @application.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Internal server error."},
+        )
+
+    @application.get("/files/{stored_name:path}")
+    def serve_stored_file(stored_name: str) -> FileResponse:
+        try:
+            target_path = resolve_upload_path(cfg.uploads_dir, stored_name)
+        except TextExtractionError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="File not found.",
+            ) from exc
+
+        if not target_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="File not found.",
+            )
+
+        ext = target_path.suffix.lower()
+        media_type = _SAFE_MEDIA_TYPES.get(ext) or (
+            mimetypes.guess_type(target_path.name)[0] or "application/octet-stream"
+        )
+        return FileResponse(path=target_path, media_type=media_type)
 
     @application.get("/api/health", response_model=HealthResponse)
     def get_health() -> HealthResponse:
@@ -145,22 +242,18 @@ def create_app(
             display_filename, stored_filename, extension = sanitize_filename(
                 file.filename
             )
-            file_type = classify_file_type(extension)
+            file_type = validate_upload_content_type(extension, file.content_type)
+            clean_note = validate_note_safety(note, allow_empty=True)
         except TextExtractionError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
 
-        raw_bytes = await file.read()
+        raw_bytes = await _read_upload_bytes_limited(file, cfg.max_file_size_bytes)
         if not raw_bytes:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is empty (0 bytes).",
-            )
-        if len(raw_bytes) > cfg.max_file_size_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"File exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
             )
 
         effective_allow = bool(
@@ -184,7 +277,6 @@ def create_app(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
 
-        clean_note = (note or "").strip()
         if not extracted_text.strip() and not clean_note:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -194,20 +286,18 @@ def create_app(
                 ),
             )
 
-        try:
-            return store.ingest(
-                raw_bytes=raw_bytes,
-                display_filename=display_filename,
-                stored_filename=stored_filename,
-                file_type=file_type,
-                full_text=extracted_text,
-                note=clean_note,
-                sha256=digest,
-                allow_duplicate=effective_allow,
-                segments=segments,
-            )
-        except DuplicateDocumentError as exc:
-            return _duplicate_conflict_response(exc.existing)
+        return _ingest_with_conflict_guard(
+            store,
+            allow_duplicate=effective_allow,
+            digest=digest,
+            raw_bytes=raw_bytes,
+            display_filename=display_filename,
+            stored_filename=stored_filename,
+            file_type=file_type,
+            full_text=extracted_text,
+            note=clean_note,
+            segments=segments,
+        )
 
     @application.post(
         "/api/ingest/note",
@@ -218,17 +308,14 @@ def create_app(
         payload: QuickNoteIngestRequest,
         request: Request,
     ) -> DocumentRecord | JSONResponse:
-        clean_content = (
-            payload.content.replace("\r\n", "\n").replace("\r", "\n").strip()
-        )
-        if not clean_content:
+        try:
+            clean_content = validate_note_safety(payload.content, allow_empty=False)
+            clean_title = validate_note_safety(payload.title, allow_empty=True)
+            clean_note = validate_note_safety(payload.note, allow_empty=True)
+        except TextExtractionError as exc:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Note or link content cannot be empty.",
-            )
-
-        clean_title = (payload.title or "").strip()
-        clean_note = (payload.note or "").strip()
+                status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+            ) from exc
 
         if clean_title and not clean_content.lower().startswith(f"# {clean_title.lower()}"):
             markdown_body = f"# {clean_title}\n\n{clean_content}"
@@ -238,7 +325,7 @@ def create_app(
         raw_bytes = f"{markdown_body}\n".encode("utf-8")
         if len(raw_bytes) > cfg.max_file_size_bytes:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=_HTTP_413,
                 detail=f"Note exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
             )
 
@@ -254,19 +341,17 @@ def create_app(
         candidate_name = derive_note_filename(clean_title, clean_content)
         display_filename, stored_filename, _ = sanitize_filename(candidate_name)
 
-        try:
-            return store.ingest(
-                raw_bytes=raw_bytes,
-                display_filename=display_filename,
-                stored_filename=stored_filename,
-                file_type="note",
-                full_text=markdown_body,
-                note=clean_note,
-                sha256=digest,
-                allow_duplicate=effective_allow,
-            )
-        except DuplicateDocumentError as exc:
-            return _duplicate_conflict_response(exc.existing)
+        return _ingest_with_conflict_guard(
+            store,
+            allow_duplicate=effective_allow,
+            digest=digest,
+            raw_bytes=raw_bytes,
+            display_filename=display_filename,
+            stored_filename=stored_filename,
+            file_type="note",
+            full_text=markdown_body,
+            note=clean_note,
+        )
 
     @application.get("/api/search", response_model=SearchResponse)
     def search_documents(
@@ -288,7 +373,7 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Document '{doc_id}' was not found.",
+                detail="Document was not found.",
             ) from exc
         return DeleteResponse(deleted=deleted, id=doc_id, file_removed=file_removed)
 

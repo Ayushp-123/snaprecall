@@ -16,6 +16,7 @@ from pypdf.errors import PdfReadError
 from config import (
     ALLOWED_EXTENSIONS,
     ALLOWED_IMAGE_EXTENSIONS,
+    ALLOWED_MIME_BY_TYPE,
     ALLOWED_PDF_EXTENSIONS,
     ALLOWED_TEXT_EXTENSIONS,
 )
@@ -23,6 +24,73 @@ from config import (
 
 class TextExtractionError(Exception):
     """Raised when an uploaded file is unsupported, corrupt, or unreadable."""
+
+
+_DISALLOWED_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_UNSAFE_URL_SCHEME_RE = re.compile(
+    r"(?i)(?:^|[\s(<\"'])(?:javascript|data|file|vbscript|blob)\s*:"
+)
+_EXPLICIT_SCHEME_URL_RE = re.compile(r"^\s*([a-zA-Z][a-zA-Z0-9+.-]*):(?://|\S)")
+_MARKDOWN_LINK_SCHEME_RE = re.compile(r"\]\(\s*([a-zA-Z][a-zA-Z0-9+.-]*):")
+
+
+def resolve_upload_path(uploads_dir: Path, stored_filename: str) -> Path:
+    """Resolve a stored upload filename strictly inside uploads_dir, preventing traversal."""
+    clean = (stored_filename or "").strip()
+    if (
+        not clean
+        or "/" in clean
+        or "\\" in clean
+        or "\x00" in clean
+        or clean in (".", "..")
+    ):
+        raise TextExtractionError("Invalid file reference.")
+    root = uploads_dir.resolve()
+    target = (root / clean).resolve()
+    if not target.is_relative_to(root) or target.parent != root:
+        raise TextExtractionError("File path escapes uploads directory.")
+    return target
+
+
+def validate_upload_content_type(extension: str, content_type: str | None) -> str:
+    """Validate uploaded MIME type matches the extension when an explicit type is sent."""
+    file_type = classify_file_type(extension)
+    raw_mime = (content_type or "").split(";", 1)[0].strip().lower()
+    if not raw_mime or raw_mime == "application/octet-stream":
+        return file_type
+    allowed = ALLOWED_MIME_BY_TYPE.get(file_type, frozenset())
+    if raw_mime not in allowed:
+        raise TextExtractionError(
+            f"Content type '{raw_mime}' is not allowed for '{extension}' files."
+        )
+    return file_type
+
+
+def validate_note_safety(text: str | None, *, allow_empty: bool = False) -> str:
+    """Normalize line endings and reject dangerous control characters or unsafe URL schemes."""
+    normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not normalized:
+        if allow_empty:
+            return ""
+        raise TextExtractionError("Note or link content cannot be empty.")
+
+    if _DISALLOWED_CONTROL_CHARS_RE.search(normalized):
+        raise TextExtractionError("Input contains disallowed control characters.")
+
+    if _UNSAFE_URL_SCHEME_RE.search(normalized):
+        raise TextExtractionError("Only http:// and https:// URLs are allowed.")
+
+    # Reject standalone non-HTTP(S) URLs (e.g., ftp://..., custom://...) and unsafe Markdown links.
+    if "\n" not in normalized and " " not in normalized:
+        standalone = _EXPLICIT_SCHEME_URL_RE.match(normalized)
+        if standalone and standalone.group(1).lower() not in ("http", "https"):
+            raise TextExtractionError("Only http:// and https:// URLs are allowed.")
+
+    for match in _MARKDOWN_LINK_SCHEME_RE.finditer(normalized):
+        if match.group(1).lower() not in ("http", "https"):
+            raise TextExtractionError("Only http:// and https:// URLs are allowed.")
+
+    return normalized
 
 
 def sanitize_filename(raw_filename: str | None) -> tuple[str, str, str]:

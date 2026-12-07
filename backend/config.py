@@ -19,6 +19,13 @@ ALLOWED_TEXT_EXTENSIONS: frozenset[str] = frozenset({".txt", ".md"})
 ALLOWED_EXTENSIONS: frozenset[str] = (
     ALLOWED_IMAGE_EXTENSIONS | ALLOWED_PDF_EXTENSIONS | ALLOWED_TEXT_EXTENSIONS
 )
+ALLOWED_MIME_BY_TYPE: dict[str, frozenset[str]] = {
+    "image": frozenset({"image/png", "image/jpeg", "image/jpg", "image/webp"}),
+    "pdf": frozenset({"application/pdf", "application/x-pdf"}),
+    "note": frozenset(
+        {"text/plain", "text/markdown", "text/x-markdown", "application/markdown"}
+    ),
+}
 
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:5173",
@@ -118,7 +125,10 @@ class Settings:
     rerank_candidates: int = field(
         default_factory=lambda: max(1, _env_int("SNAPRECALL_RERANK_CANDIDATES", 15))
     )
-    max_file_size_bytes: int = 50 * 1024 * 1024
+    max_upload_mb: int = field(
+        default_factory=lambda: max(1, _env_int("SNAPRECALL_MAX_UPLOAD_MB", 25))
+    )
+    max_file_size_bytes: int = 0
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: _env_cors_origins(
             "SNAPRECALL_CORS_ORIGINS", DEFAULT_CORS_ORIGINS
@@ -127,3 +137,9 @@ class Settings:
     cors_origin_regex: str = field(
         default_factory=lambda: os.getenv("SNAPRECALL_CORS_ORIGIN_REGEX", "").strip()
     )
+
+    def __post_init__(self) -> None:
+        if self.max_file_size_bytes <= 0:
+            object.__setattr__(
+                self, "max_file_size_bytes", self.max_upload_mb * 1024 * 1024
+            )

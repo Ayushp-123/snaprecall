@@ -3,13 +3,11 @@ import {
   ArrowUpDown,
   Clock,
   ExternalLink,
-  FileText,
   FolderOpen,
   LayoutGrid,
   LayoutList,
   Loader2,
   Search,
-  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import {
   getExtensionLabel,
   getTypeLabel,
 } from '../utils/format';
+import MediaThumb from './MediaThumb';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'All Files' },
@@ -35,74 +34,6 @@ const VIEW_TITLES = {
   note: 'Notes',
   recent: 'Recent',
 };
-
-function ListThumb({ item }) {
-  const extLabel = getExtensionLabel(item);
-
-  if (item.file_type === 'image') {
-    return (
-      <div className="relative h-14 w-18 shrink-0 overflow-hidden rounded-xl border border-[#E3DFD5] bg-[#EFECE4]">
-        <img
-          src={resolveFileUrl(item.file_url)}
-          alt={item.filename}
-          loading="lazy"
-          className="h-full w-full object-cover"
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-14 w-18 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3] text-[#5C5850]">
-      {item.file_type === 'pdf' ? (
-        <FileText className="h-4 w-4 text-[#B84323]" aria-hidden="true" />
-      ) : (
-        <StickyNote className="h-4 w-4 text-[#5C5850]" aria-hidden="true" />
-      )}
-      <span className="font-mono text-[9px] font-medium tracking-wider text-[#857F74]">
-        {extLabel}
-      </span>
-    </div>
-  );
-}
-
-function GridThumb({ item }) {
-  const extLabel = getExtensionLabel(item);
-
-  if (item.file_type === 'image') {
-    return (
-      <div className="relative h-32 w-full overflow-hidden border-b border-[#EFECE4] bg-[#EFECE4]">
-        <img
-          src={resolveFileUrl(item.file_url)}
-          alt={item.filename}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-        />
-        <span className="absolute right-2 top-2 rounded-full border border-[#E3DFD5] bg-[#FFFFFF]/90 px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#5C5850]">
-          {extLabel}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-32 w-full flex-col justify-between border-b border-[#EFECE4] bg-[#FAF8F3] p-3">
-      <div className="flex items-center justify-between gap-2">
-        {item.file_type === 'pdf' ? (
-          <FileText className="h-4 w-4 shrink-0 text-[#B84323]" aria-hidden="true" />
-        ) : (
-          <StickyNote className="h-4 w-4 shrink-0 text-[#5C5850]" aria-hidden="true" />
-        )}
-        <span className="rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[9px] font-medium uppercase text-[#5C5850]">
-          {extLabel}
-        </span>
-      </div>
-      <p className="line-clamp-3 text-xs leading-relaxed text-[#5C5850]">
-        {item.preview || item.note || 'Indexed locally'}
-      </p>
-    </div>
-  );
-}
 
 function QuickActions({
   item,
@@ -143,16 +74,18 @@ function QuickActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <a
-        href={fileHref}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Open ${item.filename}`}
-        title="Open source file"
-        className="flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FAF8F3] text-[#5C5850] transition-colors hover:border-[#1C1B18] hover:bg-[#FFFFFF] hover:text-[#1C1B18]"
-      >
-        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-      </a>
+      {fileHref && (
+        <a
+          href={fileHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${item.filename}`}
+          title="Open source file"
+          className="flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FAF8F3] text-[#5C5850] transition-colors hover:border-[#1C1B18] hover:bg-[#FFFFFF] hover:text-[#1C1B18]"
+        >
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
+      )}
       <button
         type="button"
         onClick={() => onRequestDelete(item.id)}
@@ -531,7 +464,7 @@ export default function LibraryView({
                   onClick={() => onSelectItem(item)}
                   className="flex min-w-0 flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B84323]/30"
                 >
-                  <GridThumb item={item} />
+                  <MediaThumb item={item} variant="grid" />
 
                   <div className="min-w-0 w-full flex-1 p-3">
                     <p
@@ -593,7 +526,7 @@ export default function LibraryView({
                   onClick={() => onSelectItem(item)}
                   className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
                 >
-                  <ListThumb item={item} />
+                  <MediaThumb item={item} variant="list" />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
