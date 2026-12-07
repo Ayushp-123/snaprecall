@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clipboard,
   CopyCheck,
@@ -49,28 +50,18 @@ function QueueThumbnail({ entry, compact = false }) {
   const iconClass = compact ? 'h-4 w-4' : 'h-5 w-5';
 
   if (kind === 'image' && entry.previewUrl) {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+    return (
       <img
         src={entry.previewUrl}
         alt={entry.file.name}
-        className={`${sizeClass} shrink-0 rounded-lg border border-[#DFD9CD] bg-[#EFECE4] object-cover`}
+        className={`${sizeClass} shrink-0 rounded-lg border border-[#E3DFD5] bg-[#EFECE4] object-cover`}
       />
     );
   }
 
-  const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
   return (
     <div
-      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-lg border border-[#DFD9CD] bg-[#EFECE4] text-[#57534B]`}
+      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#EFECE4] text-[#5C5850]`}
     >
       {kind === 'pdf' ? (
         <FileText className={iconClass} />
@@ -85,12 +76,7 @@ function QueueThumbnail({ entry, compact = false }) {
 
 function StatusBadge({ status }) {
   if (status === 'indexing') {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+    return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#B84323]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
         Indexing
@@ -98,12 +84,7 @@ function StatusBadge({ status }) {
     );
   }
   if (status === 'indexed') {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+    return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#BBD6C7] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] text-[#1F563E]">
         <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
         Indexed
@@ -111,36 +92,21 @@ function StatusBadge({ status }) {
     );
   }
   if (status === 'duplicate') {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+    return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] text-[#7A5218]">
         Duplicate
       </span>
     );
   }
   if (status === 'error') {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+    return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#E5A999] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#8F2D13]">
         Error
       </span>
     );
   }
-  const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
   return (
-    <span className="inline-flex items-center rounded-full border border-[#DFD9CD] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-[#878176]">
+    <span className="inline-flex items-center rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-[#857F74]">
       Ready
     </span>
   );
@@ -154,11 +120,6 @@ function DuplicateConflictBox({
   compact = false,
 }) {
   if (!record) return null;
-
-  const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
 
   return (
     <div
@@ -178,7 +139,7 @@ function DuplicateConflictBox({
           <button
             type="button"
             onClick={() => onInspectItem(record)}
-            className="inline-flex h-6 items-center gap-1 rounded-lg border border-[#CFC8B9] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#181715] transition-colors duration-150 hover:border-[#181715]"
+            className="inline-flex h-6 items-center gap-1 rounded-lg border border-[#CFC8B9] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#1C1B18] transition-colors duration-150 hover:border-[#1C1B18]"
           >
             <Eye className="h-3 w-3" aria-hidden="true" />
             Inspect
@@ -188,7 +149,7 @@ function DuplicateConflictBox({
           type="button"
           disabled={disabled}
           onClick={onForceSave}
-          className="inline-flex h-6 items-center rounded-lg border border-[#B84323] bg-[#B84323] px-2 text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#9D361A] disabled:opacity-60"
+          className="inline-flex h-6 items-center rounded-lg border border-[#B84323] bg-[#B84323] px-2 text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#9E371B] disabled:opacity-60"
         >
           Save anyway
         </button>
@@ -229,12 +190,7 @@ export default function IngestPanel({
   const [successRecord, setSuccessRecord] = useState(null);
 
   useEffect(() => {
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return () => {
+    return () => {
       for (const entry of queuedFilesRef.current) {
         revokePreview(entry.previewUrl);
       }
@@ -296,12 +252,7 @@ export default function IngestPanel({
     }
 
     window.addEventListener('paste', handleWindowPaste);
-    const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return () => window.removeEventListener('paste', handleWindowPaste);
+    return () => window.removeEventListener('paste', handleWindowPaste);
   }, [captureMode, enableGlobalPaste, isSubmitting]);
 
   function handleModeSwitch(nextMode) {
@@ -570,7 +521,7 @@ export default function IngestPanel({
     <section
       ref={sectionRef}
       aria-label="Capture"
-      className="overflow-hidden rounded-2xl border border-[#DFD9CD] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(24,23,21,0.04),0_12px_32px_-16px_rgba(24,23,21,0.09)]"
+      className="sr-card overflow-hidden rounded-2xl"
     >
       {/* Card Header + Mode Switcher */}
       <div className="flex items-center justify-between gap-2.5 border-b border-[#EFECE4] bg-[#FAF8F3] px-4 py-3.5 sm:px-5">
@@ -582,7 +533,7 @@ export default function IngestPanel({
           <div
             role="tablist"
             aria-label="Capture mode"
-            className="grid w-36 grid-cols-2 rounded-xl border border-[#DFD9CD] bg-[#EFECE4] p-0.5 sm:w-40"
+            className="grid w-36 grid-cols-2 rounded-xl border border-[#E3DFD5] bg-[#EFECE4] p-0.5 sm:w-40"
           >
             <button
               type="button"
@@ -592,8 +543,8 @@ export default function IngestPanel({
               disabled={isSubmitting}
               className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                 captureMode === 'file'
-                  ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
-                  : 'text-[#57534B] hover:text-[#181715]'
+                  ? 'bg-[#FFFFFF] font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.07)]'
+                  : 'text-[#5C5850] hover:text-[#1C1B18]'
               }`}
             >
               <Upload
@@ -613,8 +564,8 @@ export default function IngestPanel({
               disabled={isSubmitting}
               className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
                 captureMode === 'note'
-                  ? 'bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.07)]'
-                  : 'text-[#57534B] hover:text-[#181715]'
+                  ? 'bg-[#FFFFFF] font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.07)]'
+                  : 'text-[#5C5850] hover:text-[#1C1B18]'
               }`}
             >
               <StickyNote
@@ -640,7 +591,7 @@ export default function IngestPanel({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-5">
+      <form onSubmit={handleSubmit} className="space-y-4.5 p-4 sm:p-5">
         {captureMode === 'file' ? (
           <>
             <input
@@ -660,28 +611,28 @@ export default function IngestPanel({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`group flex min-h-[184px] cursor-pointer flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed px-4 py-8 text-center transition-all duration-150 focus-within:border-[#B84323] focus-within:ring-4 focus-within:ring-[#B84323]/12 ${
+                className={`group flex min-h-[192px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed px-4 py-8 text-center transition-all duration-150 focus-within:border-[#B84323] focus-within:ring-4 focus-within:ring-[#B84323]/12 ${
                   isDragging
                     ? 'scale-[0.996] border-[#B84323] bg-[#FBF1EE] shadow-inner'
-                    : 'border-[#CFC8B9] bg-[#FAF8F3]/80 hover:border-[#B84323]/65 hover:bg-[#FBF5F2]'
+                    : 'border-[#CFC8B9] bg-[#FAF8F3]/85 hover:border-[#B84323]/65 hover:bg-[#FBF6F3]'
                 }`}
               >
                 <span
-                  className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl border bg-[#FFFFFF] shadow-[0_2px_6px_rgba(24,23,21,0.06)] transition-all duration-150 group-hover:-translate-y-0.5 ${
+                  className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl border bg-[#FFFFFF] shadow-[0_2px_6px_rgba(28,27,24,0.06)] transition-all duration-150 group-hover:-translate-y-0.5 group-hover:shadow-[0_6px_14px_-4px_rgba(184,67,35,0.2)] ${
                     isDragging
                       ? 'border-[#B84323] text-[#B84323]'
-                      : 'border-[#E2DCCE] text-[#B84323] group-hover:border-[#B84323]/60'
+                      : 'border-[#E3DFD5] text-[#B84323] group-hover:border-[#B84323]/60'
                   }`}
                 >
                   <Upload className="h-4.5 w-4.5" aria-hidden="true" />
                 </span>
-                <span className="text-sm font-medium text-[#181715]">
+                <span className="text-sm font-medium text-[#1C1B18]">
                   Drop or paste (Ctrl+V) ·{' '}
                   <span className="text-[#B84323] underline decoration-[#B84323]/55 underline-offset-2 group-hover:decoration-[#B84323]">
                     Browse
                   </span>
                 </span>
-                <span className="mt-2 rounded-full bg-[#EFECE4]/90 px-2.5 py-0.5 font-mono text-[10px] tracking-wide text-[#756F65]">
+                <span className="mt-2 rounded-full bg-[#EFECE4]/90 px-2.5 py-0.5 font-mono text-[10px] tracking-wide text-[#5C5850]">
                   PNG · JPG · WEBP · PDF · TXT · MD
                 </span>
               </label>
@@ -690,8 +641,8 @@ export default function IngestPanel({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`overflow-hidden rounded-xl border bg-[#FAF9F5] transition-all duration-150 ${
-                  isDragging ? 'border-[#B84323] bg-[#FBF1EE]' : 'border-[#DFD9CD]'
+                className={`overflow-hidden rounded-xl border bg-[#FAF8F3] transition-all duration-150 ${
+                  isDragging ? 'border-[#B84323] bg-[#FBF1EE]' : 'border-[#E3DFD5]'
                 }`}
               >
                 <div className="flex items-center justify-between border-b border-[#EFECE4] bg-[#F4F1EA] px-3 py-1.5">
@@ -745,12 +696,12 @@ export default function IngestPanel({
 
                       <div className="min-w-0 flex-1">
                         <p
-                          className="truncate text-sm font-medium text-[#181715]"
+                          className="truncate text-sm font-medium text-[#1C1B18]"
                           title={singleEntry.file.name}
                         >
                           {singleEntry.file.name}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#878176]">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#857F74]">
                           <span>{formatBytes(singleEntry.file.size)}</span>
                           {singleEntry.fromClipboard && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 text-[10px] text-[#B84323]">
@@ -769,7 +720,7 @@ export default function IngestPanel({
                         onClick={() => removeQueueEntry(singleEntry.id)}
                         disabled={isSubmitting}
                         aria-label={`Remove ${singleEntry.file.name}`}
-                        className="flex h-6 w-6 shrink-0 items-center justify-center text-[#57534B] hover:text-[#B84323] disabled:opacity-40"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center text-[#5C5850] hover:text-[#B84323] disabled:opacity-40"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -813,12 +764,12 @@ export default function IngestPanel({
 
                           <div className="min-w-0 flex-1">
                             <p
-                              className="truncate text-xs font-medium text-[#181715]"
+                              className="truncate text-xs font-medium text-[#1C1B18]"
                               title={entry.file.name}
                             >
                               {entry.file.name}
                             </p>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#878176]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#857F74]">
                               <span>{formatBytes(entry.file.size)}</span>
                               <StatusBadge status={entry.status} />
                             </div>
@@ -829,7 +780,7 @@ export default function IngestPanel({
                             onClick={() => removeQueueEntry(entry.id)}
                             disabled={isSubmitting || entry.status === 'indexing'}
                             aria-label={`Remove ${entry.file.name}`}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center text-[#57534B] hover:text-[#B84323] disabled:opacity-35"
+                            className="flex h-6 w-6 shrink-0 items-center justify-center text-[#5C5850] hover:text-[#B84323] disabled:opacity-35"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -862,7 +813,7 @@ export default function IngestPanel({
             <div>
               <label
                 htmlFor={noteTitleId}
-                className="mb-1 block text-xs font-medium text-[#57534B]"
+                className="mb-1 block text-xs font-medium text-[#5C5850]"
               >
                 Title (optional)
               </label>
@@ -876,14 +827,14 @@ export default function IngestPanel({
                 }}
                 disabled={isSubmitting}
                 placeholder="Title"
-                className="h-9.5 w-full rounded-xl border border-[#D8D1C3] bg-[#FAF9F5]/65 px-3 text-sm text-[#181715] placeholder:text-[#878176] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+                className="h-9.5 w-full rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
               />
             </div>
 
             <div>
               <label
                 htmlFor={noteContentId}
-                className="mb-1 block text-xs font-medium text-[#57534B]"
+                className="mb-1 block text-xs font-medium text-[#5C5850]"
               >
                 Note or URL
               </label>
@@ -897,18 +848,18 @@ export default function IngestPanel({
                 }}
                 disabled={isSubmitting}
                 placeholder="Paste note or URL..."
-                className="w-full resize-y rounded-xl border border-[#D8D1C3] bg-[#FAF9F5]/65 px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+                className="w-full resize-y rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 py-2 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
               />
             </div>
           </div>
         )}
 
-        {/* Context Field + One-Tap Context Tags */}
+        {/* Context Field + Tactile One-Tap Context Tags */}
         <div>
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <label
               htmlFor={noteInputId}
-              className="text-xs font-medium text-[#57534B]"
+              className="text-xs font-medium text-[#5C5850]"
             >
               Context (optional)
             </label>
@@ -920,25 +871,21 @@ export default function IngestPanel({
             >
               {CONTEXT_TAGS.map((tag) => {
                 const active = hasContextTag(note, tag);
-                const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
-
-  return (
+                return (
                   <button
                     key={tag}
                     type="button"
                     aria-pressed={active}
                     disabled={isSubmitting}
                     onClick={() => setNote((prev) => toggleContextTag(prev, tag))}
-                    className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] leading-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 disabled:opacity-50 ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] leading-tight transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/30 disabled:opacity-50 ${
                       active
-                        ? 'border-[#B84323] bg-[#FBF1EE] font-medium text-[#B84323] shadow-[0_1px_2px_rgba(184,67,35,0.12)]'
-                        : 'border-[#DFD9CD] bg-[#FAF8F3] text-[#57534B] hover:border-[#B84323]/55 hover:bg-[#FFFFFF] hover:text-[#181715]'
+                        ? 'border-[#B84323] bg-[#B84323] font-semibold text-white shadow-[0_2px_6px_rgba(184,67,35,0.25)]'
+                        : 'border-[#E3DFD5] bg-[#FAF8F3] text-[#5C5850] hover:border-[#B84323]/60 hover:bg-[#FFFFFF] hover:text-[#1C1B18]'
                     }`}
                   >
-                    {tag}
+                    {active && <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+                    <span>{tag}</span>
                   </button>
                 );
               })}
@@ -952,7 +899,7 @@ export default function IngestPanel({
             onChange={(e) => setNote(e.target.value)}
             disabled={isSubmitting}
             placeholder="Add context..."
-            className="h-9.5 w-full rounded-xl border border-[#D8D1C3] bg-[#FAF9F5]/65 px-3 text-sm text-[#181715] placeholder:text-[#878176] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+            className="h-9.5 w-full rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
           />
         </div>
 
@@ -1022,7 +969,7 @@ export default function IngestPanel({
         <button
           type="submit"
           disabled={submitDisabled}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#B84323] bg-[#B84323] px-4 text-xs font-semibold uppercase tracking-[0.06em] text-white shadow-[0_2px_8px_rgba(184,67,35,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 hover:border-[#A0371B] hover:bg-[#A0371B] active:scale-[0.992] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B84323]/25 disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176] disabled:shadow-none"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#B84323] bg-[#B84323] px-4 text-xs font-semibold uppercase tracking-[0.06em] text-white shadow-[0_2px_10px_rgba(184,67,35,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-150 hover:border-[#9E371B] hover:bg-[#9E371B] active:scale-[0.992] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B84323]/25 disabled:cursor-not-allowed disabled:border-[#E3DFD5] disabled:bg-[#EFECE4] disabled:text-[#857F74] disabled:shadow-none"
         >
           {isSubmitting ? (
             <>

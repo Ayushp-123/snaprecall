@@ -122,6 +122,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Upgraded `SettingsView.jsx` with `GET /api/health` engine diagnostics, configured `VITE_API_BASE_URL` readout (`getConfiguredApiBase()`), persisted `localStorage` defaults for library layout (`Grid` / `List`) and sort order (`Newest` / `Oldest` / `Name`), and `Recently accessed` clear action; removed superseded `VaultList.jsx` and `RecentView.jsx`.
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`16 passed, 0 failed`), `npm run build` (`built in 4.24s`), Vite HMR clean updates, and `pytest -v tests/test_api.py` (`15 passed in 17.77s`).
 
+## Home Workspace Editorial Craft & Library Bar
+- [x] Refined `HomeWorkspace.jsx` (`"Your knowledge, within reach."`) with a compact top workspace status strip (`Ready`, files/chunks count, embedding model tag, `/` & `Ctrl+V` shortcut cues), stronger command-bar elevation, crisp `TRY` quick-query chips, and replaced the boxy four-tile grid with a cohesive segmented library bar (`All Files`, `Images`, `PDFs`, `Notes` + `Open library ->`).
+- [x] Elevated `Recently added` and conditional `Recently accessed` document cards (`src/index.css` `.sr-card-interactive`, inset ring image framing, document snippet sheets) capped cleanly so Home stays concise and balanced, and polished `IngestPanel.jsx` with active `Check` context tag chips and clean single-scope `progressPercent` calculation.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`16 passed, 0 failed`), `npm run build` (`built in 3.27s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 15.84s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
