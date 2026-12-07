@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   appendFilesToQueue,
   buildClipboardImageFilename,
+  classifySearchMatch,
   CONTEXT_TAGS,
   deriveHighlightTerms,
   deriveQuickQueries,
@@ -20,6 +21,7 @@ import {
   resolveRecentAccessedItems,
   saveRecentAccessedIds,
   splitHighlightedSegments,
+  summarizeMatchBreakdown,
   toggleContextTag,
 } from '../src/utils/format.js';
 
@@ -224,4 +226,26 @@ test('recentlyAccessed helpers record, deduplicate, prune, and resolve documents
   const corruptStorage = { getItem: () => '{bad json' };
   assert.deepEqual(loadRecentAccessedIds(corruptStorage), []);
   assert.equal(formatModelShortName('sentence-transformers/all-MiniLM-L6-v2'), 'all-MiniLM-L6-v2');
+});
+
+test('classifySearchMatch and summarizeMatchBreakdown distinguish lexical, hybrid, and semantic hits', () => {
+  const exactHit = { semantic_score: 0.08, lexical_score: 0.72 };
+  const strongExactHit = { semantic_score: 0.41, lexical_score: 0.89 };
+  const hybridHit = { semantic_score: 0.76, lexical_score: 0.48 };
+  const semanticHit = { semantic_score: 0.68, lexical_score: 0 };
+
+  assert.equal(classifySearchMatch(exactHit).kind, 'exact');
+  assert.equal(classifySearchMatch(exactHit).label, 'Exact match');
+  assert.equal(classifySearchMatch(strongExactHit).kind, 'exact');
+
+  assert.equal(classifySearchMatch(hybridHit).kind, 'hybrid');
+  assert.equal(classifySearchMatch(hybridHit).label, 'Exact + Semantic');
+
+  assert.equal(classifySearchMatch(semanticHit).kind, 'semantic');
+  assert.equal(classifySearchMatch(semanticHit).label, 'Semantic match');
+
+  assert.deepEqual(
+    summarizeMatchBreakdown([exactHit, hybridHit, semanticHit]),
+    { lexicalHits: 2, semanticOnlyHits: 1 }
+  );
 });

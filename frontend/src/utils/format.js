@@ -442,3 +442,56 @@ export function formatModelShortName(modelName = '') {
   const slashIdx = raw.lastIndexOf('/');
   return slashIdx !== -1 ? raw.slice(slashIdx + 1) : raw;
 }
+
+export function classifySearchMatch(item = {}) {
+  const semantic = Number(item?.semantic_score || 0);
+  const lexical = Number(item?.lexical_score || 0);
+  const hasLexical = lexical > 0;
+
+  if (
+    hasLexical &&
+    (semantic <= 0.12 || (lexical >= 0.45 && lexical >= semantic))
+  ) {
+    return {
+      kind: 'exact',
+      label: 'Exact match',
+      shortLabel: 'BM25 Exact',
+      hasLexical: true,
+      hasSemantic: semantic > 0,
+    };
+  }
+
+  if (hasLexical) {
+    return {
+      kind: 'hybrid',
+      label: 'Exact + Semantic',
+      shortLabel: 'BM25 + Dense',
+      hasLexical: true,
+      hasSemantic: semantic > 0,
+    };
+  }
+
+  return {
+    kind: 'semantic',
+    label: 'Semantic match',
+    shortLabel: 'Dense / RRF',
+    hasLexical: false,
+    hasSemantic: true,
+  };
+}
+
+export function summarizeMatchBreakdown(items = []) {
+  let lexicalHits = 0;
+  let semanticOnlyHits = 0;
+
+  for (const item of items || []) {
+    const match = classifySearchMatch(item);
+    if (match.hasLexical) {
+      lexicalHits += 1;
+    } else {
+      semanticOnlyHits += 1;
+    }
+  }
+
+  return { lexicalHits, semanticOnlyHits };
+}

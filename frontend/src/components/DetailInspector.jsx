@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bookmark,
   Check,
   Copy,
   ExternalLink,
+  Hash,
+  Layers,
   Loader2,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { deleteItem, resolveFileUrl } from '../api';
 import {
+  classifySearchMatch,
   deriveHighlightTerms,
   formatTimestamp,
   getExtensionLabel,
@@ -58,10 +63,14 @@ export default function DetailInspector({
       ? `${fileHref}#page=${item.matched_page}`
       : fileHref;
   const hasSearchScores = typeof item.rrf_score === 'number';
+  const matchInfo = hasSearchScores ? classifySearchMatch(item) : null;
   const highlightTerms = activeQuery
     ? deriveHighlightTerms(item.matched_terms, activeQuery)
     : [];
   const fullText = item.full_text || '';
+  const matchedTerms = Array.isArray(item.matched_terms)
+    ? item.matched_terms.filter(Boolean).slice(0, 6)
+    : [];
 
   async function handleCopyText() {
     if (!fullText) return;
@@ -89,7 +98,7 @@ export default function DetailInspector({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#181715]/30 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[#1C1B18]/20 backdrop-blur-[1px] md:bg-[#1C1B18]/15 md:backdrop-blur-none"
       role="dialog"
       aria-modal="true"
       aria-label={`Inspect ${item.filename}`}
@@ -99,25 +108,26 @@ export default function DetailInspector({
         }
       }}
     >
-      <aside className="flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-[#DFD9CD] bg-[#FFFFFF] shadow-2xl md:rounded-l-2xl">
+      <aside className="flex h-full w-full flex-col overflow-hidden bg-[#FFFFFF] shadow-2xl md:max-w-lg lg:max-w-[560px] md:rounded-l-2xl md:border-l md:border-[#E3DFD5]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#EFECE4] bg-[#FAF8F3] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#EFECE4] bg-[#FAF8F3] px-4 py-4 sm:px-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-[#DFD9CD] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] uppercase text-[#57534B]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] uppercase text-[#5C5850]">
                 {getExtensionLabel(item)} · {getTypeLabel(item.file_type)}
               </span>
               {item.matched_page > 0 && (
-                <span className="rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                  <Bookmark className="h-2.5 w-2.5" aria-hidden="true" />
                   Page {item.matched_page}
                 </span>
               )}
-              <span className="font-mono text-[11px] tabular-nums text-[#878176]">
+              <span className="font-mono text-[11px] tabular-nums text-[#857F74]">
                 {formatTimestamp(item.created_at)}
               </span>
             </div>
             <h2
-              className="mt-1.5 break-words font-serif text-xl font-medium leading-snug text-[#181715]"
+              className="mt-1.5 break-words font-serif text-xl font-medium leading-snug text-[#1C1B18] sm:text-[22px]"
               title={item.filename}
             >
               {item.filename}
@@ -129,67 +139,123 @@ export default function DetailInspector({
               href={pdfHref}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] px-3 text-xs font-medium text-[#181715] shadow-[0_1px_2px_rgba(24,23,21,0.04)] transition-all duration-150 hover:border-[#B84323]/60 hover:text-[#B84323]"
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-xs font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition-all duration-150 hover:border-[#B84323]/60 hover:text-[#B84323]"
             >
-              <span>Open</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <span>
+                {item.file_type === 'pdf' && item.matched_page > 0
+                  ? `Page ${item.matched_page}`
+                  : 'Open'}
+              </span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close inspector"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#D8D1C3] bg-[#FFFFFF] text-[#57534B] transition-all duration-150 hover:border-[#181715] hover:bg-[#EFECE4]/60 hover:text-[#181715]"
+              className="flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-[#CFC8B9] bg-[#FFFFFF] text-[#5C5850] transition-all duration-150 hover:border-[#1C1B18] hover:bg-[#EFECE4]/60 hover:text-[#1C1B18]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {hasSearchScores && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DFD9CD] bg-[#FAF8F3] px-3 py-2 font-mono text-[11px] tabular-nums">
-              <span className="rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-semibold text-[#B84323]">
-                {Math.round((item.score || 0) * 100)}%
-              </span>
-              {typeof item.rerank_score === 'number' && (
-                <span className="font-medium text-[#B84323]">
-                  Rerank {Number(item.rerank_score).toFixed(2)}
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+          {/* Chunk / Page Citation & Retrieval Signal Metadata */}
+          {hasSearchScores ? (
+            <div className="space-y-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {matchInfo?.kind === 'exact' ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] font-medium text-[#7A5218]">
+                      <Hash className="h-2.5 w-2.5" aria-hidden="true" />
+                      {matchInfo.label}
+                    </span>
+                  ) : matchInfo?.kind === 'hybrid' ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323]">
+                      <Layers className="h-2.5 w-2.5" aria-hidden="true" />
+                      {matchInfo.label}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#C7D8D0] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] font-medium text-[#256B4E]">
+                      <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                      {matchInfo?.label || 'Semantic match'}
+                    </span>
+                  )}
+
+                  <span className="rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#1C1B18]">
+                    {Math.round((item.score || 0) * 100)}% relevance
+                  </span>
+                </div>
+
+                {item.matched_page > 0 && (
+                  <a
+                    href={pdfHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#B84323] hover:bg-[#B84323] hover:text-white"
+                  >
+                    <span>Cited Page {item.matched_page}</span>
+                    <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#EFECE4] pt-2 font-mono text-[10px] tabular-nums text-[#857F74]">
+                <span
+                  className={
+                    Number(item.lexical_score || 0) > 0
+                      ? 'font-medium text-[#7A5218]'
+                      : ''
+                  }
+                >
+                  BM25{' '}
+                  {Number(item.lexical_score || 0) > 0
+                    ? Number(item.lexical_score).toFixed(2)
+                    : '—'}
                 </span>
-              )}
-              <span className="text-[#DFD9CD]">|</span>
-              <span className="text-[#57534B]">
-                RRF {Number(item.rrf_score || 0).toFixed(3)}
+                <span className="text-[#E3DFD5]">|</span>
+                <span className="text-[#256B4E]">
+                  Dense {Number(item.semantic_score || 0).toFixed(2)}
+                </span>
+                <span className="text-[#E3DFD5]">|</span>
+                <span className="text-[#5C5850]">
+                  RRF {Number(item.rrf_score || 0).toFixed(3)}
+                </span>
+                {typeof item.rerank_score === 'number' && (
+                  <>
+                    <span className="text-[#E3DFD5]">|</span>
+                    <span className="font-medium text-[#B84323]">
+                      Rerank {Number(item.rerank_score).toFixed(2)}
+                    </span>
+                  </>
+                )}
+                {matchedTerms.length > 0 && (
+                  <>
+                    <span className="text-[#E3DFD5]">|</span>
+                    <span className="truncate text-[#5C5850]">
+                      Terms: {matchedTerms.join(', ')}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3DFD5] bg-[#FAF8F3] px-3 py-2 font-mono text-[10px] tabular-nums text-[#5C5850]">
+              <span>
+                {getTypeLabel(item.file_type)} · {fullText.length} chars extracted
               </span>
-              <span className="text-[#DFD9CD]">|</span>
-              <span className="text-[#57534B]">
-                Semantic {Number(item.semantic_score || 0).toFixed(2)}
-              </span>
-              <span className="text-[#DFD9CD]">|</span>
-              <span
-                className={
-                  Number(item.lexical_score || 0) > 0
-                    ? 'text-[#B84323]'
-                    : 'text-[#878176]'
-                }
-              >
-                BM25{' '}
-                {Number(item.lexical_score || 0) > 0
-                  ? Number(item.lexical_score).toFixed(2)
-                  : '—'}
-              </span>
-              {item.matched_page > 0 && (
-                <>
-                  <span className="text-[#DFD9CD]">|</span>
-                  <span className="text-[#181715]">Page {item.matched_page}</span>
-                </>
+              {item.sha256 && (
+                <span className="text-[#857F74]" title={item.sha256}>
+                  SHA {item.sha256.slice(0, 12)}
+                </span>
               )}
             </div>
           )}
 
           {/* Source Preview */}
           {item.file_type === 'image' ? (
-            <div className="rounded-2xl border border-[#DFD9CD] bg-[#EFECE4]/70 p-2.5">
+            <div className="rounded-2xl border border-[#E3DFD5] bg-[#EFECE4]/70 p-2.5">
               <a
                 href={fileHref}
                 target="_blank"
@@ -199,16 +265,37 @@ export default function DetailInspector({
                 <img
                   src={fileHref}
                   alt={item.filename}
-                  className="mx-auto max-h-[380px] w-auto max-w-full rounded-xl border border-[#DFD9CD] bg-white object-contain"
+                  className="mx-auto max-h-[380px] w-auto max-w-full rounded-xl border border-[#E3DFD5] bg-white object-contain"
                 />
               </a>
             </div>
           ) : item.file_type === 'pdf' ? (
-            <div className="overflow-hidden rounded-2xl border border-[#DFD9CD] bg-[#EFECE4]">
+            <div className="overflow-hidden rounded-2xl border border-[#E3DFD5] bg-[#EFECE4]">
+              <div className="flex items-center justify-between gap-2 border-b border-[#E3DFD5] bg-[#FAF8F3] px-3 py-2 font-mono text-[10px] text-[#5C5850]">
+                <span>
+                  {item.matched_page > 0
+                    ? `PDF · Page ${item.matched_page}`
+                    : 'PDF Document'}
+                </span>
+                <a
+                  href={pdfHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#B84323] hover:underline"
+                >
+                  <span>
+                    {item.matched_page > 0
+                      ? `Jump to Page ${item.matched_page}`
+                      : 'Open PDF'}
+                  </span>
+                  <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                </a>
+              </div>
               <iframe
+                key={pdfHref}
                 src={pdfHref}
                 title={item.filename}
-                className="h-[340px] w-full bg-white"
+                className="h-[340px] w-full bg-white sm:h-[380px]"
               />
             </div>
           ) : null}

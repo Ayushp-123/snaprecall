@@ -9,6 +9,7 @@ import {
 } from './components/NavSidebar';
 import RecentView from './components/RecentView';
 import SearchHeader from './components/SearchHeader';
+import SearchResultsView from './components/SearchResultsView';
 import SettingsView from './components/SettingsView';
 import VaultList from './components/VaultList';
 import {
@@ -352,16 +353,13 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10 lg:px-8">
           {isSearchActive ? (
-            <div className="mx-auto max-w-3xl">
-              <VaultList
-                mode="search"
+            <div className="mx-auto max-w-4xl">
+              <SearchResultsView
                 items={displayedSearchResults}
-                totalVaultCount={vaultItems.length}
                 typeCounts={searchTypeCounts}
                 activeTypeFilter={searchFilter}
                 onChangeTypeFilter={setSearchFilter}
                 onResetTypeFilter={() => setSearchFilter('all')}
-                isSearchActive
                 activeQuery={activeQuery}
                 isLoading={isSearching && searchResults.length === 0}
                 error={searchError}

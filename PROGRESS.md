@@ -111,6 +111,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Built `HomeWorkspace.jsx` (`"Your knowledge, within reach."`, global `/` search bar, inline Quick Capture, clickable library overview tiles, live `/api/health` Indexing Status indicator, `Recently added`, and `Recently accessed`), `RecentView.jsx`, `SettingsView.jsx`, and `localStorage` persistence helpers (`snaprecall_recent_accessed_v1` + automatic delete pruning) in `src/utils/format.js`.
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`13 passed, 0 failed`), `npm run build` (`built in 3.10s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 15.05s`).
 
+## Search Match Clarity & Document Inspector (Phase 2)
+- [x] Built `SearchResultsView.jsx` (paired with sticky `SearchHeader.jsx` and wired into `App.jsx`) with quick file-type filters (`All`, `Images`, `PDFs`, `Notes`), highlighted snippets/filenames, capture dates, `Page N` badges (`matched_page > 0`), and restrained match-type badges (`Exact match` for BM25 lexical hits, `Exact + Semantic` for hybrid hits, `Semantic match` for Dense/RRF/Rerank hits) backed by `classifySearchMatch()` and `summarizeMatchBreakdown()` in `src/utils/format.js`.
+- [x] Refined `DetailInspector.jsx` into a full-screen mobile sheet / desktop right-side inspector keeping search results visible alongside it, displaying image or PDF `#page=N` preview + jump links, chunk/page citation & retrieval signal metadata, matched terms, context note, extracted text with copy action, SHA-256 fingerprint, and `DELETE /api/items/{doc_id}` confirmation.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`14 passed, 0 failed`), `npm run build` (`built in 4.11s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 19.33s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
