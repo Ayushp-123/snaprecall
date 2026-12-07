@@ -3,8 +3,10 @@ import { X } from 'lucide-react';
 import { fetchHealth, fetchItems, searchItems } from './api';
 import DetailInspector from './components/DetailInspector';
 import IngestPanel from './components/IngestPanel';
+import RecentStrip from './components/RecentStrip';
 import SearchHeader from './components/SearchHeader';
 import VaultList from './components/VaultList';
+import { deriveQuickQueries } from './utils/format';
 
 function computeTypeCounts(items) {
   const counts = { all: items.length, image: 0, pdf: 0, note: 0 };
@@ -31,6 +33,7 @@ export default function App() {
   const [searchError, setSearchError] = useState('');
 
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [vaultViewMode, setVaultViewMode] = useState('list');
   const [searchFilter, setSearchFilter] = useState('all');
   const [vaultFilter, setVaultFilter] = useState('all');
   const [selectedItem, setSelectedItem] = useState(null);
@@ -133,6 +136,14 @@ export default function App() {
     executeSearch(rawQuery);
   }
 
+  function handleQuickSearch(queryText) {
+    if (debounceTimer.current) {
+      clearTimeout(debounceTimer.current);
+    }
+    setQueryInput(queryText);
+    executeSearch(queryText);
+  }
+
   function handleClearSearch() {
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
@@ -204,6 +215,11 @@ export default function App() {
     return vaultItems.filter((item) => item.file_type === vaultFilter);
   }, [vaultItems, vaultFilter]);
 
+  const quickQueries = useMemo(
+    () => deriveQuickQueries(vaultItems, 4),
+    [vaultItems]
+  );
+
   return (
     <div id="top" className="min-h-screen bg-[#F6F4EE] text-[#181715]">
       <SearchHeader
@@ -220,7 +236,7 @@ export default function App() {
         onToggleVault={() => setVaultOpen((open) => !open)}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         {isSearchActive ? (
           <div className="mx-auto max-w-3xl">
             <VaultList
@@ -242,11 +258,25 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="mx-auto max-w-lg">
-            <IngestPanel
-              onIngested={handleIngested}
-              onInspectItem={setSelectedItem}
-            />
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
+              <IngestPanel
+                onIngested={handleIngested}
+                onInspectItem={setSelectedItem}
+              />
+            </div>
+
+            <div className="min-w-0 lg:col-span-5">
+              <RecentStrip
+                items={vaultItems}
+                totalCount={vaultItems.length}
+                quickQueries={quickQueries}
+                isLoading={isLoadingVault}
+                onSelectItem={setSelectedItem}
+                onOpenVault={() => setVaultOpen(true)}
+                onQuickSearch={handleQuickSearch}
+              />
+            </div>
           </div>
         )}
       </main>
@@ -289,6 +319,8 @@ export default function App() {
             <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
               <VaultList
                 mode="vault"
+                viewMode={vaultViewMode}
+                onChangeViewMode={setVaultViewMode}
                 items={displayedVaultItems}
                 totalVaultCount={vaultItems.length}
                 typeCounts={vaultTypeCounts}

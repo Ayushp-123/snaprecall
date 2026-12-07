@@ -111,10 +111,10 @@ export default function SearchHeader({
             type="button"
             onClick={onToggleVault}
             aria-expanded={vaultOpen}
-            className={`inline-flex h-9 items-center gap-1.5 border px-3 text-xs font-medium transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 border px-3 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
               vaultOpen
-                ? 'border-[#B84323] bg-[#B84323] text-white'
-                : 'border-[#CFC8B9] bg-[#FFFFFF] text-[#181715] hover:border-[#181715]'
+                ? 'border-[#B84323] bg-[#B84323] text-white shadow-[0_1px_2px_rgba(184,67,35,0.2)]'
+                : 'border-[#CFC8B9] bg-[#FFFFFF] text-[#181715] hover:border-[#181715] hover:bg-[#FAF9F5]'
             }`}
           >
             <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -138,7 +138,9 @@ export default function SearchHeader({
         >
           <div className="relative flex flex-1 items-center">
             <Search
-              className="pointer-events-none absolute left-3 h-4 w-4 text-[#878176]"
+              className={`pointer-events-none absolute left-3 h-4 w-4 transition-colors ${
+                isSearchActive ? 'text-[#B84323]' : 'text-[#878176]'
+              }`}
               aria-hidden="true"
             />
             <input
@@ -150,7 +152,9 @@ export default function SearchHeader({
               onKeyDown={handleInputKeyDown}
               placeholder="Search..."
               aria-label="Search vault"
-              className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] pl-9 pr-10 text-sm text-[#181715] placeholder:text-[#878176] transition-colors focus:border-[#B84323] focus:outline-none"
+              className={`h-9 w-full border bg-[#FFFFFF] pl-9 pr-10 text-sm text-[#181715] placeholder:text-[#878176] transition-all focus:border-[#B84323] focus:outline-none focus:ring-2 focus:ring-[#B84323]/15 ${
+                isSearchActive ? 'border-[#9B9385]' : 'border-[#CFC8B9]'
+              }`}
             />
 
             <div className="absolute right-2 flex items-center">
@@ -159,12 +163,12 @@ export default function SearchHeader({
                   type="button"
                   onClick={onClearSearch}
                   aria-label="Clear search"
-                  className="flex h-6 w-6 items-center justify-center text-[#57534B] hover:text-[#181715] focus:outline-none"
+                  className="flex h-6 w-6 items-center justify-center text-[#57534B] transition-colors hover:text-[#181715] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               ) : (
-                <kbd className="hidden sm:inline-block border border-[#DFD9CD] bg-[#F6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#878176]">
+                <kbd className="hidden sm:inline-flex items-center border border-[#DFD9CD] bg-[#F6F4EE] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[#878176]">
                   /
                 </kbd>
               )}
@@ -174,7 +178,7 @@ export default function SearchHeader({
           <button
             type="submit"
             disabled={!queryInput.trim() && !isSearchActive}
-            className="h-9 shrink-0 border border-[#181715] bg-[#181715] px-3.5 text-xs font-medium text-[#F6F4EE] transition-colors hover:border-[#B84323] hover:bg-[#B84323] disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
+            className="h-9 shrink-0 border border-[#181715] bg-[#181715] px-3.5 text-xs font-medium text-[#F6F4EE] transition-all hover:border-[#B84323] hover:bg-[#B84323] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/30 disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
           >
             {isSearching ? '...' : 'Search'}
           </button>

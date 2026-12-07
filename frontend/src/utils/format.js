@@ -159,3 +159,165 @@ export function formatBatchSummary({
   const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
   return `Indexed ${indexed} of ${total} ${noun}${suffix}`;
 }
+
+export const CONTEXT_TAGS = ['Error', 'Receipt', 'Snippet', 'Link/Note'];
+
+function parseContextSegments(note = '') {
+  return String(note || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+export function hasContextTag(note = '', tag = '') {
+  const target = String(tag || '').trim().toLowerCase();
+  if (!target) return false;
+  return parseContextSegments(note).some((part) => part.toLowerCase() === target);
+}
+
+export function toggleContextTag(note = '', tag = '') {
+  const cleanTag = String(tag || '').trim();
+  if (!cleanTag) return String(note || '');
+  const targetLower = cleanTag.toLowerCase();
+  const segments = parseContextSegments(note);
+
+  if (segments.some((part) => part.toLowerCase() === targetLower)) {
+    return segments
+      .filter((part) => part.toLowerCase() !== targetLower)
+      .join(', ');
+  }
+
+  return [...segments, cleanTag].join(', ');
+}
+
+const STOP_QUERY_WORDS = new Set([
+  'about',
+  'after',
+  'again',
+  'because',
+  'before',
+  'below',
+  'between',
+  'clipboard',
+  'context',
+  'could',
+  'default',
+  'document',
+  'error_code',
+  'every',
+  'file',
+  'files',
+  'first',
+  'found',
+  'from',
+  'have',
+  'here',
+  'http',
+  'https',
+  'image',
+  'images',
+  'index',
+  'indexed',
+  'into',
+  'item',
+  'items',
+  'just',
+  'line',
+  'local',
+  'localhost',
+  'more',
+  'note',
+  'notes',
+  'other',
+  'page',
+  'pages',
+  'paste',
+  'photo',
+  'please',
+  'preview',
+  'screen',
+  'screenshot',
+  'screenshots',
+  'search',
+  'selected',
+  'should',
+  'some',
+  'status',
+  'text',
+  'that',
+  'their',
+  'there',
+  'these',
+  'this',
+  'those',
+  'through',
+  'title',
+  'untitled',
+  'using',
+  'vault',
+  'very',
+  'what',
+  'when',
+  'where',
+  'which',
+  'while',
+  'with',
+  'would',
+  'your',
+]);
+
+function extractCandidateTokens(text = '') {
+  return String(text || '')
+    .split(/[^A-Za-z0-9_+-]+/)
+    .map((tok) => tok.trim().replace(/^[_+-]+|[_+-]+$/g, ''))
+    .filter((tok) => {
+      if (tok.length < 4 || tok.length > 16) return false;
+      if (/^\d+$/.test(tok)) return false;
+      if (!/[A-Za-z]/.test(tok)) return false;
+      return !STOP_QUERY_WORDS.has(tok.toLowerCase());
+    });
+}
+
+export function deriveQuickQueries(items = [], limit = 4) {
+  if (!Array.isArray(items) || items.length === 0 || limit <= 0) {
+    return [];
+  }
+
+  const seen = new Set();
+  const candidates = [];
+
+  function pushToken(token) {
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) return;
+    seen.add(lower);
+    candidates.push(token);
+  }
+
+  // Pass 1: user-authored context notes (highest relevance per item)
+  for (const item of items) {
+    for (const tok of extractCandidateTokens(item?.note || '')) {
+      pushToken(tok);
+      if (candidates.length >= limit) return candidates;
+    }
+  }
+
+  // Pass 2: filename stems (skipping timestamps and extensions)
+  for (const item of items) {
+    const rawName = String(item?.filename || '');
+    const stem = rawName.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+    for (const tok of extractCandidateTokens(stem)) {
+      pushToken(tok);
+      if (candidates.length >= limit) return candidates;
+    }
+  }
+
+  // Pass 3: extracted preview snippets
+  for (const item of items) {
+    for (const tok of extractCandidateTokens(item?.preview || '')) {
+      pushToken(tok);
+      if (candidates.length >= limit) return candidates;
+    }
+  }
+
+  return candidates.slice(0, limit);
+}

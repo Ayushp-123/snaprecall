@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import {
   appendFilesToQueue,
   buildClipboardImageFilename,
+  CONTEXT_TAGS,
   deriveHighlightTerms,
+  deriveQuickQueries,
   detectCaptureKind,
   formatBatchSummary,
   formatBytes,
   getExtensionLabel,
   getTypeLabel,
+  hasContextTag,
   splitHighlightedSegments,
+  toggleContextTag,
 } from '../src/utils/format.js';
 
 test('formatBytes formats bytes, KB, and MB cleanly', () => {
@@ -126,4 +130,45 @@ test('formatBatchSummary formats partial, clean, and failed batch outcomes', () 
     formatBatchSummary({ total: 5, indexed: 2, duplicates: 2, errors: 1 }),
     'Indexed 2 of 5 items (2 duplicates skipped, 1 failed)'
   );
+});
+
+test('hasContextTag and toggleContextTag cleanly add and remove one-tap tags', () => {
+  assert.deepEqual(CONTEXT_TAGS, ['Error', 'Receipt', 'Snippet', 'Link/Note']);
+  let note = '';
+  note = toggleContextTag(note, 'Error');
+  assert.equal(note, 'Error');
+  assert.equal(hasContextTag(note, 'Error'), true);
+  assert.equal(hasContextTag(note, 'error'), true);
+
+  note = toggleContextTag(note, 'Receipt');
+  assert.equal(note, 'Error, Receipt');
+
+  note = toggleContextTag('See error screenshot', 'Error');
+  assert.equal(note, 'See error screenshot, Error');
+
+  note = toggleContextTag(note, 'Error');
+  assert.equal(note, 'See error screenshot');
+});
+
+test('deriveQuickQueries extracts non-boilerplate keywords from vault items', () => {
+  assert.deepEqual(deriveQuickQueries([]), []);
+  const queries = deriveQuickQueries(
+    [
+      {
+        filename: 'Screenshot-2026-12-02-160647.png',
+        note: 'Postgres connection timeout',
+        preview: 'ECONNREFUSED 127.0.0.1:5432',
+      },
+      {
+        filename: 'docker_compose_prod.md',
+        note: '',
+        preview: 'uvicorn worker settings and healthcheck',
+      },
+    ],
+    4
+  );
+  assert.equal(queries.includes('Postgres'), true);
+  assert.equal(queries.includes('connection'), true);
+  assert.equal(queries.includes('timeout'), true);
+  assert.equal(queries.length, 4);
 });

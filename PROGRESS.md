@@ -95,6 +95,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Focused the default view on centered Search + Capture (`IngestPanel`), moving full vault browsing behind an explicit `All Files (N)` slide-over drawer (`z-40`, full-width on mobile, `max-w-2xl` on desktop) with `DetailInspector` (`z-50`) layering above it and priority-ordered `Escape` closing (`DetailInspector` first, then `All Files` drawer).
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), `npm run build` (`built in 4.84s`), Vite HMR clean updates on all 5 JSX files, and `pytest -v tests/test_api.py` (`15 passed in 23.14s`).
 
+## Workspace Polish & Vault View Controls
+- [x] Elevated default workspace into a dual-pane `lg:grid-cols-12` layout (`App.jsx`) pairing an upgraded **Capture** card (`IngestPanel.jsx` with structured card header, framed dropzone, crisp focus states, and one-tap `Error`, `Receipt`, `Snippet`, `Link/Note` context chips) with `RecentStrip.jsx` (latest 4 visual thumbnail/preview tiles + **All Files** trigger + live **Try searching** quick query pills extracted via `deriveQuickQueries`).
+- [x] Refined `SearchHeader.jsx` active/focus states and `/` keyboard hint, and added a persistent **List / Grid** layout toggle (`GridThumb` cards + enhanced search result cards and score/page pills) in `VaultList.jsx`.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`12 passed, 0 failed`), `npm run build` (`built in 3.77s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 18.08s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.

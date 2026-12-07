@@ -17,9 +17,12 @@ import { ingestFile, ingestQuickNote } from '../api';
 import {
   appendFilesToQueue,
   buildClipboardImageFilename,
+  CONTEXT_TAGS,
   detectCaptureKind,
   formatBatchSummary,
   formatBytes,
+  hasContextTag,
+  toggleContextTag,
 } from '../utils/format';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.md';
@@ -506,48 +509,54 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
     <section
       ref={sectionRef}
       aria-label="Capture"
-      className="border border-[#DFD9CD] bg-[#FFFFFF] p-4 sm:p-5"
+      className="border border-[#DFD9CD] bg-[#FFFFFF] shadow-[0_1px_2px_rgba(24,23,21,0.04)]"
     >
-      {/* Compact Mode Switcher */}
-      <div
-        role="tablist"
-        aria-label="Capture mode"
-        className="mb-4 grid grid-cols-2 border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={captureMode === 'file'}
-          onClick={() => handleModeSwitch('file')}
-          disabled={isSubmitting}
-          className={`flex items-center justify-center gap-1.5 py-1.5 text-xs transition-colors ${
-            captureMode === 'file'
-              ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715]'
-              : 'border border-transparent text-[#57534B] hover:text-[#181715]'
-          }`}
-        >
-          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>File</span>
-        </button>
+      {/* Card Header + Mode Switcher */}
+      <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] bg-[#FAF9F5] px-4 py-3 sm:px-5">
+        <h2 className="font-serif text-[19px] font-medium leading-none tracking-[-0.01em] text-[#181715]">
+          Capture
+        </h2>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={captureMode === 'note'}
-          onClick={() => handleModeSwitch('note')}
-          disabled={isSubmitting}
-          className={`flex items-center justify-center gap-1.5 py-1.5 text-xs transition-colors ${
-            captureMode === 'note'
-              ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715]'
-              : 'border border-transparent text-[#57534B] hover:text-[#181715]'
-          }`}
+        <div
+          role="tablist"
+          aria-label="Capture mode"
+          className="grid w-40 grid-cols-2 border border-[#DFD9CD] bg-[#EFECE4] p-0.5"
         >
-          <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Note</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={captureMode === 'file'}
+            onClick={() => handleModeSwitch('file')}
+            disabled={isSubmitting}
+            className={`flex items-center justify-center gap-1.5 py-1 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+              captureMode === 'file'
+                ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.06)]'
+                : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+            }`}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>File</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={captureMode === 'note'}
+            onClick={() => handleModeSwitch('note')}
+            disabled={isSubmitting}
+            className={`flex items-center justify-center gap-1.5 py-1 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+              captureMode === 'note'
+                ? 'border border-[#DFD9CD] bg-[#FFFFFF] font-medium text-[#181715] shadow-[0_1px_1px_rgba(24,23,21,0.06)]'
+                : 'border border-transparent text-[#57534B] hover:text-[#181715]'
+            }`}
+          >
+            <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Note</span>
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-5">
         {captureMode === 'file' ? (
           <>
             <input
@@ -567,25 +576,28 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                className={`flex cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-8 text-center transition-colors ${
+                className={`group flex min-h-[168px] cursor-pointer flex-col items-center justify-center border border-dashed px-4 py-8 text-center transition-all focus-within:border-[#B84323] focus-within:ring-2 focus-within:ring-[#B84323]/15 ${
                   isDragging
                     ? 'border-[#B84323] bg-[#FBF1EE]'
                     : 'border-[#C7BFB0] bg-[#FAF9F5] hover:border-[#181715] hover:bg-[#EFECE4]/50'
                 }`}
               >
-                <Upload
-                  className={`mb-2 h-5 w-5 ${
-                    isDragging ? 'text-[#B84323]' : 'text-[#57534B]'
+                <span
+                  className={`mb-3 flex h-10 w-10 items-center justify-center border bg-[#FFFFFF] shadow-[0_1px_2px_rgba(24,23,21,0.04)] transition-colors ${
+                    isDragging
+                      ? 'border-[#B84323] text-[#B84323]'
+                      : 'border-[#DFD9CD] text-[#57534B] group-hover:border-[#181715] group-hover:text-[#181715]'
                   }`}
-                  aria-hidden="true"
-                />
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <span className="text-sm font-medium text-[#181715]">
                   Drop or paste (Ctrl+V) ·{' '}
-                  <span className="text-[#B84323] underline underline-offset-2">
+                  <span className="text-[#B84323] underline decoration-[#B84323]/60 underline-offset-2 group-hover:decoration-[#B84323]">
                     Browse
                   </span>
                 </span>
-                <span className="mt-1 font-mono text-[11px] text-[#878176]">
+                <span className="mt-1.5 font-mono text-[11px] tracking-wide text-[#878176]">
                   PNG · JPG · WEBP · PDF · TXT · MD
                 </span>
               </label>
@@ -757,7 +769,7 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
                 }}
                 disabled={isSubmitting}
                 placeholder="Title"
-                className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
+                className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] transition-all focus:border-[#B84323] focus:outline-none focus:ring-2 focus:ring-[#B84323]/15 disabled:bg-[#EFECE4]"
               />
             </div>
 
@@ -778,28 +790,57 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
                 }}
                 disabled={isSubmitting}
                 placeholder="Paste note or URL..."
-                className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
+                className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] transition-all focus:border-[#B84323] focus:outline-none focus:ring-2 focus:ring-[#B84323]/15 disabled:bg-[#EFECE4]"
               />
             </div>
           </div>
         )}
 
-        {/* Context Field */}
+        {/* Context Field + One-Tap Context Tags */}
         <div>
-          <label
-            htmlFor={noteInputId}
-            className="mb-1 block text-xs font-medium text-[#57534B]"
-          >
-            Context (optional)
-          </label>
-          <textarea
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor={noteInputId}
+              className="text-xs font-medium text-[#57534B]"
+            >
+              Context (optional)
+            </label>
+
+            <div
+              role="group"
+              aria-label="Context tags"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {CONTEXT_TAGS.map((tag) => {
+                const active = hasContextTag(note, tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={isSubmitting}
+                    onClick={() => setNote((prev) => toggleContextTag(prev, tag))}
+                    className={`border px-2 py-0.5 font-mono text-[10px] leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 disabled:opacity-50 ${
+                      active
+                        ? 'border-[#B84323] bg-[#FBF1EE] font-medium text-[#B84323]'
+                        : 'border-[#DFD9CD] bg-[#FAF9F5] text-[#57534B] hover:border-[#181715] hover:bg-[#FFFFFF] hover:text-[#181715]'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <input
             id={noteInputId}
-            rows={2}
+            type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={isSubmitting}
             placeholder="Add context..."
-            className="w-full resize-y border border-[#CFC8B9] bg-[#FFFFFF] px-3 py-2 text-sm text-[#181715] placeholder:text-[#878176] focus:border-[#B84323] focus:outline-none disabled:bg-[#EFECE4]"
+            className="h-9 w-full border border-[#CFC8B9] bg-[#FFFFFF] px-3 text-sm text-[#181715] placeholder:text-[#878176] transition-all focus:border-[#B84323] focus:outline-none focus:ring-2 focus:ring-[#B84323]/15 disabled:bg-[#EFECE4]"
           />
         </div>
 
@@ -856,7 +897,7 @@ export default function IngestPanel({ onIngested, onInspectItem }) {
         <button
           type="submit"
           disabled={submitDisabled}
-          className="flex h-10 w-full items-center justify-center gap-2 border border-[#B84323] bg-[#B84323] px-4 text-xs font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:border-[#9D361A] hover:bg-[#9D361A] disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176]"
+          className="flex h-11 w-full items-center justify-center gap-2 border border-[#B84323] bg-[#B84323] px-4 text-xs font-semibold uppercase tracking-[0.08em] text-white shadow-[0_1px_2px_rgba(184,67,35,0.22)] transition-all hover:border-[#9D361A] hover:bg-[#9D361A] active:translate-y-[0.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/35 disabled:cursor-not-allowed disabled:border-[#DFD9CD] disabled:bg-[#EFECE4] disabled:text-[#878176] disabled:shadow-none"
         >
           {isSubmitting ? (
             <>
