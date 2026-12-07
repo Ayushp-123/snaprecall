@@ -8,17 +8,23 @@ import {
   deriveHighlightTerms,
   deriveQuickQueries,
   detectCaptureKind,
+  filterAndSortLibraryItems,
   formatBatchSummary,
   formatBytes,
   formatModelShortName,
   getExtensionLabel,
   getTypeLabel,
   hasContextTag,
+  LIBRARY_SORT_OPTIONS,
+  loadLibrarySortOrder,
+  loadLibraryViewMode,
   loadRecentAccessedIds,
   pruneRecentAccessedIds,
   RECENT_ACCESSED_STORAGE_KEY,
   recordRecentAccessedId,
   resolveRecentAccessedItems,
+  saveLibrarySortOrder,
+  saveLibraryViewMode,
   saveRecentAccessedIds,
   splitHighlightedSegments,
   summarizeMatchBreakdown,
@@ -248,4 +254,87 @@ test('classifySearchMatch and summarizeMatchBreakdown distinguish lexical, hybri
     summarizeMatchBreakdown([exactHit, hybridHit, semanticHit]),
     { lexicalHits: 2, semanticOnlyHits: 1 }
   );
+});
+
+test('filterAndSortLibraryItems filters by category and text and sorts by newest, oldest, and name', () => {
+  const sampleItems = [
+    {
+      id: '1',
+      filename: 'zeta_screenshot.png',
+      file_type: 'image',
+      note: 'Auth timeout',
+      preview: '504 Gateway',
+      created_at: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: '2',
+      filename: 'Alpha_spec.pdf',
+      file_type: 'pdf',
+      note: 'Architecture',
+      preview: 'Vector retrieval chunks',
+      created_at: '2026-12-03T10:00:00Z',
+    },
+    {
+      id: '3',
+      filename: 'beta_runbook.md',
+      file_type: 'note',
+      note: 'Deploy checklist',
+      preview: 'uvicorn worker',
+      created_at: '2026-12-02T10:00:00Z',
+    },
+  ];
+
+  // Newest first
+  assert.deepEqual(
+    filterAndSortLibraryItems(sampleItems, { sortBy: 'newest' }).map((i) => i.id),
+    ['2', '3', '1']
+  );
+  // Oldest first
+  assert.deepEqual(
+    filterAndSortLibraryItems(sampleItems, { sortBy: 'oldest' }).map((i) => i.id),
+    ['1', '3', '2']
+  );
+  // Name alphabetical (case-insensitive)
+  assert.deepEqual(
+    filterAndSortLibraryItems(sampleItems, { sortBy: 'name' }).map((i) => i.id),
+    ['2', '3', '1']
+  );
+  // Category filter + text search within files
+  assert.deepEqual(
+    filterAndSortLibraryItems(sampleItems, {
+      category: 'pdf',
+      filterQuery: 'retrieval',
+      sortBy: 'newest',
+    }).map((i) => i.id),
+    ['2']
+  );
+  assert.deepEqual(
+    filterAndSortLibraryItems(sampleItems, {
+      category: 'all',
+      filterQuery: 'timeout',
+    }).map((i) => i.id),
+    ['1']
+  );
+});
+
+test('library view and sort preferences load/save safely with fallbacks', () => {
+  assert.deepEqual(LIBRARY_SORT_OPTIONS, ['newest', 'oldest', 'name']);
+  const backing = new Map();
+  const mockStorage = {
+    getItem: (k) => (backing.has(k) ? backing.get(k) : null),
+    setItem: (k, v) => backing.set(k, String(v)),
+  };
+
+  assert.equal(loadLibraryViewMode(mockStorage), 'list');
+  assert.equal(loadLibrarySortOrder(mockStorage), 'newest');
+
+  saveLibraryViewMode('grid', mockStorage);
+  saveLibrarySortOrder('name', mockStorage);
+
+  assert.equal(loadLibraryViewMode(mockStorage), 'grid');
+  assert.equal(loadLibrarySortOrder(mockStorage), 'name');
+
+  // Invalid values do not corrupt state
+  saveLibrarySortOrder('invalid', mockStorage);
+  assert.equal(loadLibrarySortOrder(mockStorage), 'name');
 });

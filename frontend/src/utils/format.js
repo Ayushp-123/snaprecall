@@ -349,6 +349,8 @@ export function deriveQuickQueries(items = [], limit = 4) {
 
 export const RECENT_ACCESSED_STORAGE_KEY = 'snaprecall_recent_accessed_v1';
 export const VIEW_MODE_STORAGE_KEY = 'snaprecall_library_view_v1';
+export const SORT_STORAGE_KEY = 'snaprecall_library_sort_v1';
+export const LIBRARY_SORT_OPTIONS = ['newest', 'oldest', 'name'];
 export const MAX_RECENT_ACCESSED = 12;
 
 export function loadRecentAccessedIds(storage = globalThis?.localStorage) {
@@ -494,4 +496,85 @@ export function summarizeMatchBreakdown(items = []) {
   }
 
   return { lexicalHits, semanticOnlyHits };
+}
+
+export function loadLibrarySortOrder(storage = globalThis?.localStorage) {
+  try {
+    const val = storage?.getItem?.(SORT_STORAGE_KEY);
+    return LIBRARY_SORT_OPTIONS.includes(val) ? val : 'newest';
+  } catch {
+    return 'newest';
+  }
+}
+
+export function saveLibrarySortOrder(sortBy, storage = globalThis?.localStorage) {
+  try {
+    if (LIBRARY_SORT_OPTIONS.includes(sortBy)) {
+      storage?.setItem?.(SORT_STORAGE_KEY, sortBy);
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function parseTimestampMs(isoString) {
+  if (!isoString) return 0;
+  const ms = Date.parse(isoString);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+export function filterAndSortLibraryItems(
+  items = [],
+  { category = 'all', filterQuery = '', sortBy = 'newest' } = {}
+) {
+  if (!Array.isArray(items)) return [];
+
+  const cleanCategory = String(category || 'all').toLowerCase();
+  const q = String(filterQuery || '').trim().toLowerCase();
+
+  const filtered = items.filter((item) => {
+    if (!item) return false;
+    if (
+      cleanCategory !== 'all' &&
+      cleanCategory !== 'recent' &&
+      item.file_type !== cleanCategory
+    ) {
+      return false;
+    }
+
+    if (!q) return true;
+    const haystack = [
+      item.filename,
+      item.note,
+      item.preview,
+      getExtensionLabel(item),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  const sorted = [...filtered];
+  if (sortBy === 'name') {
+    sorted.sort((a, b) =>
+      String(a?.filename || '').localeCompare(String(b?.filename || ''), undefined, {
+        sensitivity: 'base',
+      })
+    );
+  } else if (sortBy === 'oldest') {
+    sorted.sort((a, b) => {
+      const diff = parseTimestampMs(a?.created_at) - parseTimestampMs(b?.created_at);
+      if (diff !== 0) return diff;
+      return String(a?.filename || '').localeCompare(String(b?.filename || ''));
+    });
+  } else {
+    sorted.sort((a, b) => {
+      const diff = parseTimestampMs(b?.created_at) - parseTimestampMs(a?.created_at);
+      if (diff !== 0) return diff;
+      return String(a?.filename || '').localeCompare(String(b?.filename || ''));
+    });
+  }
+
+  return sorted;
 }

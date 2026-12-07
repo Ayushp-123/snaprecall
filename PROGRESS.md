@@ -116,6 +116,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Refined `DetailInspector.jsx` into a full-screen mobile sheet / desktop right-side inspector keeping search results visible alongside it, displaying image or PDF `#page=N` preview + jump links, chunk/page citation & retrieval signal metadata, matched terms, context note, extracted text with copy action, SHA-256 fingerprint, and `DELETE /api/items/{doc_id}` confirmation.
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`14 passed, 0 failed`), `npm run build` (`built in 4.11s`), Vite HMR clean reloads, and `pytest -v tests/test_api.py` (`15 passed in 19.33s`).
 
+## Capture Studio, Library Management & Settings (Phase 3)
+- [x] Polished `IngestPanel.jsx` with a live batch progress bar (`Indexing N of M`), active-row highlighting (`indexing`), clickable `Inspect` action on upload confirmation, and preserved multi-file queue, drag-and-drop, `Ctrl+V` clipboard paste, quick note/URL ingestion, one-tap context tags, and `409` duplicate inspection / `Save anyway`.
+- [x] Built `LibraryView.jsx` unifying `All Files`, `Images`, `PDFs`, `Notes`, and `Recent` (`Accessed` / `Added` tabs) with `Grid / List` toggle, sorting (`Newest`, `Oldest`, `Name`), client-side `Filter files...` search within files, real thumbnails, and quick external open + inline 2-step delete controls, backed by `filterAndSortLibraryItems()` in `src/utils/format.js`.
+- [x] Upgraded `SettingsView.jsx` with `GET /api/health` engine diagnostics, configured `VITE_API_BASE_URL` readout (`getConfiguredApiBase()`), persisted `localStorage` defaults for library layout (`Grid` / `List`) and sort order (`Newest` / `Oldest` / `Name`), and `Recently accessed` clear action; removed superseded `VaultList.jsx` and `RecentView.jsx`.
+- [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`16 passed, 0 failed`), `npm run build` (`built in 4.24s`), Vite HMR clean updates, and `pytest -v tests/test_api.py` (`15 passed in 17.77s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.

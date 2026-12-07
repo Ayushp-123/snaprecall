@@ -49,7 +49,12 @@ function QueueThumbnail({ entry, compact = false }) {
   const iconClass = compact ? 'h-4 w-4' : 'h-5 w-5';
 
   if (kind === 'image' && entry.previewUrl) {
-    return (
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
       <img
         src={entry.previewUrl}
         alt={entry.file.name}
@@ -57,6 +62,11 @@ function QueueThumbnail({ entry, compact = false }) {
       />
     );
   }
+
+  const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
 
   return (
     <div
@@ -75,7 +85,12 @@ function QueueThumbnail({ entry, compact = false }) {
 
 function StatusBadge({ status }) {
   if (status === 'indexing') {
-    return (
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#B84323]">
         <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
         Indexing
@@ -83,7 +98,12 @@ function StatusBadge({ status }) {
     );
   }
   if (status === 'indexed') {
-    return (
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#BBD6C7] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] text-[#1F563E]">
         <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
         Indexed
@@ -91,19 +111,34 @@ function StatusBadge({ status }) {
     );
   }
   if (status === 'duplicate') {
-    return (
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] text-[#7A5218]">
         Duplicate
       </span>
     );
   }
   if (status === 'error') {
-    return (
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
       <span className="inline-flex items-center gap-1 rounded-full border border-[#E5A999] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#8F2D13]">
         Error
       </span>
     );
   }
+  const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
   return (
     <span className="inline-flex items-center rounded-full border border-[#DFD9CD] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-[#878176]">
       Ready
@@ -119,6 +154,11 @@ function DuplicateConflictBox({
   compact = false,
 }) {
   if (!record) return null;
+
+  const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
 
   return (
     <div
@@ -189,7 +229,12 @@ export default function IngestPanel({
   const [successRecord, setSuccessRecord] = useState(null);
 
   useEffect(() => {
-    return () => {
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return () => {
       for (const entry of queuedFilesRef.current) {
         revokePreview(entry.previewUrl);
       }
@@ -251,7 +296,12 @@ export default function IngestPanel({
     }
 
     window.addEventListener('paste', handleWindowPaste);
-    return () => window.removeEventListener('paste', handleWindowPaste);
+    const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return () => window.removeEventListener('paste', handleWindowPaste);
   }, [captureMode, enableGlobalPaste, isSubmitting]);
 
   function handleModeSwitch(nextMode) {
@@ -511,6 +561,11 @@ export default function IngestPanel({
   const fileButtonLabel =
     actionableCount >= 2 ? `Index (${actionableCount})` : 'Index';
 
+  const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
   return (
     <section
       ref={sectionRef}
@@ -640,9 +695,10 @@ export default function IngestPanel({
                 }`}
               >
                 <div className="flex items-center justify-between border-b border-[#EFECE4] bg-[#F4F1EA] px-3 py-1.5">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#57534B]">
-                    {queuedFiles.length}{' '}
-                    {queuedFiles.length === 1 ? 'file' : 'files'}
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#5C5850]">
+                    {batchProgress && isSubmitting
+                      ? `Indexing ${batchProgress.current} of ${batchProgress.total}`
+                      : `${queuedFiles.length} ${queuedFiles.length === 1 ? 'file' : 'files'}`}
                   </span>
                   <div className="flex items-center gap-2.5">
                     <label
@@ -660,12 +716,27 @@ export default function IngestPanel({
                       type="button"
                       onClick={clearQueue}
                       disabled={isSubmitting}
-                      className="font-mono text-[10px] text-[#57534B] hover:text-[#181715] disabled:opacity-40"
+                      className="font-mono text-[10px] text-[#5C5850] hover:text-[#1C1B18] disabled:opacity-40"
                     >
                       Clear
                     </button>
                   </div>
                 </div>
+
+                {batchProgress && isSubmitting && (
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={batchProgress.total}
+                    aria-valuenow={batchProgress.current}
+                    className="h-1 w-full overflow-hidden bg-[#EFECE4]"
+                  >
+                    <div
+                      className="h-full bg-[#B84323] transition-all duration-200"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
+                )}
 
                 {singleEntry ? (
                   <div className="space-y-2.5 p-3">
@@ -729,7 +800,14 @@ export default function IngestPanel({
                     className="max-h-60 divide-y divide-[#EFECE4] overflow-y-auto"
                   >
                     {queuedFiles.map((entry) => (
-                      <li key={entry.id} className="space-y-1.5 px-3 py-2">
+                      <li
+                        key={entry.id}
+                        className={`space-y-1.5 px-3 py-2 transition-colors duration-150 ${
+                          entry.status === 'indexing'
+                            ? 'border-l-2 border-l-[#B84323] bg-[#FBF1EE]/45'
+                            : ''
+                        }`}
+                      >
                         <div className="flex items-center gap-2.5">
                           <QueueThumbnail entry={entry} compact />
 
@@ -842,7 +920,12 @@ export default function IngestPanel({
             >
               {CONTEXT_TAGS.map((tag) => {
                 const active = hasContextTag(note, tag);
-                return (
+                const progressPercent =
+    batchProgress && batchProgress.total > 0
+      ? Math.round((batchProgress.current / batchProgress.total) * 100)
+      : 0;
+
+  return (
                   <button
                     key={tag}
                     type="button"
@@ -913,12 +996,25 @@ export default function IngestPanel({
         {successRecord && !errorMessage && !batchSummary && !noteDuplicateConflict && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-xl border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs text-[#1F563E]"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs text-[#1F563E]"
           >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">
-              Indexed <strong className="font-medium">{successRecord.filename}</strong>
-            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                Indexed <strong className="font-medium">{successRecord.filename}</strong>
+              </span>
+            </div>
+
+            {onInspectItem && (
+              <button
+                type="button"
+                onClick={() => onInspectItem(successRecord)}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-lg border border-[#BBD6C7] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#1F563E] transition-colors hover:border-[#1F563E]"
+              >
+                <Eye className="h-3 w-3" aria-hidden="true" />
+                Inspect
+              </button>
+            )}
           </div>
         )}
 

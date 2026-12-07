@@ -4,6 +4,10 @@ export function normalizeApiBase(rawBase = '') {
 
 const API_BASE = normalizeApiBase(import.meta.env?.VITE_API_BASE_URL || '');
 
+export function getConfiguredApiBase(rawBase = API_BASE) {
+  return normalizeApiBase(rawBase);
+}
+
 export function buildApiUrl(path, baseUrl = API_BASE) {
   const cleanBase = normalizeApiBase(baseUrl);
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;

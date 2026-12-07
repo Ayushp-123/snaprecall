@@ -1,34 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchHealth, fetchItems, searchItems } from './api';
+import {
+  fetchHealth,
+  fetchItems,
+  getConfiguredApiBase,
+  searchItems,
+} from './api';
 import DetailInspector from './components/DetailInspector';
 import HomeWorkspace from './components/HomeWorkspace';
 import IngestPanel from './components/IngestPanel';
+import LibraryView from './components/LibraryView';
 import {
   DesktopAndTabletSidebar,
   MobileNavShell,
 } from './components/NavSidebar';
-import RecentView from './components/RecentView';
 import SearchHeader from './components/SearchHeader';
 import SearchResultsView from './components/SearchResultsView';
 import SettingsView from './components/SettingsView';
-import VaultList from './components/VaultList';
 import {
   deriveQuickQueries,
+  loadLibrarySortOrder,
   loadLibraryViewMode,
   loadRecentAccessedIds,
   pruneRecentAccessedIds,
   recordRecentAccessedId,
   resolveRecentAccessedItems,
+  saveLibrarySortOrder,
   saveLibraryViewMode,
   saveRecentAccessedIds,
 } from './utils/format';
-
-const LIBRARY_TITLES = {
-  all: 'All Files',
-  image: 'Images',
-  pdf: 'PDFs',
-  note: 'Notes',
-};
 
 function computeTypeCounts(items) {
   const counts = { all: items.length, image: 0, pdf: 0, note: 0 };
@@ -60,6 +59,11 @@ export default function App() {
   const [libraryViewMode, setLibraryViewMode] = useState(() =>
     loadLibraryViewMode()
   );
+  const [librarySortBy, setLibrarySortBy] = useState(() =>
+    loadLibrarySortOrder()
+  );
+  const [libraryFilterQuery, setLibraryFilterQuery] = useState('');
+
   const [recentAccessedIds, setRecentAccessedIds] = useState(() =>
     loadRecentAccessedIds()
   );
@@ -68,6 +72,7 @@ export default function App() {
 
   const searchRequestSeq = useRef(0);
   const debounceTimer = useRef(null);
+  const configuredApiBase = getConfiguredApiBase();
 
   const loadHealthAndVault = useCallback(async () => {
     setIsLoadingVault(true);
@@ -220,6 +225,7 @@ export default function App() {
 
   function handleSelectNav(nextNav) {
     setActiveNav(nextNav);
+    setLibraryFilterQuery('');
     if (activeQuery || queryInput) {
       handleClearSearch();
     }
@@ -228,6 +234,11 @@ export default function App() {
   function handleChangeLibraryViewMode(nextMode) {
     setLibraryViewMode(nextMode);
     saveLibraryViewMode(nextMode);
+  }
+
+  function handleChangeLibrarySortBy(nextSort) {
+    setLibrarySortBy(nextSort);
+    saveLibrarySortOrder(nextSort);
   }
 
   function handleClearRecentAccessed() {
@@ -274,11 +285,12 @@ export default function App() {
           }
         : prev
     );
-    setSelectedItem(null);
+    if (selectedItem?.id === deletedId) {
+      setSelectedItem(null);
+    }
   }
 
   const isSearchActive = activeQuery.length > 0;
-  const isLibraryNav = ['all', 'image', 'pdf', 'note'].includes(activeNav);
 
   const searchTypeCounts = useMemo(
     () => computeTypeCounts(searchResults),
@@ -294,13 +306,8 @@ export default function App() {
     return searchResults.filter((item) => item.file_type === searchFilter);
   }, [searchResults, searchFilter]);
 
-  const displayedLibraryItems = useMemo(() => {
-    if (!isLibraryNav || activeNav === 'all') return vaultItems;
-    return vaultItems.filter((item) => item.file_type === activeNav);
-  }, [vaultItems, isLibraryNav, activeNav]);
-
   const recentAccessedItems = useMemo(
-    () => resolveRecentAccessedItems(recentAccessedIds, vaultItems, 8),
+    () => resolveRecentAccessedItems(recentAccessedIds, vaultItems, 12),
     [recentAccessedIds, vaultItems]
   );
 
@@ -389,46 +396,40 @@ export default function App() {
               onNavigate={handleSelectNav}
               onQuickSearch={handleQuickSearch}
             />
-          ) : activeNav === 'recent' ? (
-            <RecentView
-              recentlyAddedItems={vaultItems}
-              recentlyAccessedItems={recentAccessedItems}
-              totalCount={vaultItems.length}
-              onSelectItem={openInspectorItem}
-              onClearAccessed={handleClearRecentAccessed}
-              onOpenAllFiles={() => handleSelectNav('all')}
-            />
           ) : activeNav === 'settings' ? (
             <SettingsView
               health={health}
               healthError={healthError}
+              configuredApiBase={configuredApiBase}
               totalCount={vaultItems.length}
               libraryViewMode={libraryViewMode}
               onChangeLibraryViewMode={handleChangeLibraryViewMode}
+              librarySortBy={librarySortBy}
+              onChangeLibrarySortBy={handleChangeLibrarySortBy}
               recentAccessedCount={recentAccessedItems.length}
               onClearRecentAccessed={handleClearRecentAccessed}
               onRefreshStatus={handleRefreshHealth}
               isRefreshing={isRefreshingHealth}
             />
           ) : (
-            <VaultList
-              mode="vault"
-              libraryTitle={LIBRARY_TITLES[activeNav] || 'All Files'}
+            <LibraryView
+              activeView={activeNav}
+              items={vaultItems}
+              recentlyAccessedItems={recentAccessedItems}
+              typeCounts={vaultTypeCounts}
               viewMode={libraryViewMode}
               onChangeViewMode={handleChangeLibraryViewMode}
-              items={displayedLibraryItems}
-              totalVaultCount={vaultItems.length}
-              typeCounts={vaultTypeCounts}
-              activeTypeFilter={activeNav}
-              onChangeTypeFilter={(filterId) => handleSelectNav(filterId)}
-              onResetTypeFilter={() => handleSelectNav('all')}
-              isSearchActive={false}
-              activeQuery=""
+              sortBy={librarySortBy}
+              onChangeSortBy={handleChangeLibrarySortBy}
+              filterQuery={libraryFilterQuery}
+              onChangeFilterQuery={setLibraryFilterQuery}
               isLoading={isLoadingVault}
               error={vaultError}
-              onClearSearch={handleClearSearch}
-              onSelectItem={openInspectorItem}
               selectedId={selectedItem?.id || null}
+              onSelectView={handleSelectNav}
+              onSelectItem={openInspectorItem}
+              onDeleted={handleDeleted}
+              onClearRecentAccessed={handleClearRecentAccessed}
             />
           )}
         </main>

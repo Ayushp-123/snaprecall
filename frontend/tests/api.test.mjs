@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildApiUrl,
+  getConfiguredApiBase,
   ingestFile,
   ingestQuickNote,
   normalizeApiBase,
@@ -23,6 +24,8 @@ test('normalizeApiBase, buildApiUrl, and resolveFileUrl handle trailing slashes'
     resolveFileUrl('https://example.com/a.png', 'http://127.0.0.1:8000'),
     'https://example.com/a.png'
   );
+  assert.equal(getConfiguredApiBase('https://api.example.com/'), 'https://api.example.com');
+  assert.equal(getConfiguredApiBase(''), '');
 });
 
 test('ingestFile surfaces duplicateOf on 409 and sends allow_duplicate when forced', async () => {
