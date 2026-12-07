@@ -82,6 +82,13 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Measured benchmark via `python scripts/eval_retrieval.py` (`all-MiniLM-L6-v2` + `BM25Okapi` RRF): `Hit@1 = 100.0%`, `Hit@3 = 100.0%`, `MRR = 1.0000`, `Page@1 = 100.0%`, `p50 = 12.44 ms`, `p95 = 13.19 ms` (`11.84 ms` / `12.92 ms` in `--json` run).
 - [x] Documented evaluation commands and measured metrics in `snaprecall/README.md`.
 - [x] Verified `pytest -v tests/test_api.py` (`14 passed in 13.98s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 2.58s`).
+- [x] Committed as `test(retrieval): add evaluation harness for Hit@K, MRR, and latency`.
+
+## Hosted Deployment Readiness
+- [x] Updated `backend/Dockerfile` (`CMD` binds `0.0.0.0:${PORT:-8000}`), `backend/config.py`, `backend/main.py`, and `backend/.env.example` with `SNAPRECALL_CORS_ORIGIN_REGEX` support and browser-safe wildcard CORS handling (`allow_credentials` disabled automatically when `*` is present).
+- [x] Documented step-by-step hosted setup (Docker backend on Render/Railway + Vercel Vite frontend via `frontend/vercel.json`, `VITE_API_BASE_URL`, `SNAPRECALL_CORS_ORIGINS`, and persistent storage paths) in `README.md`.
+- [x] Checked hosting environment: `docker`, `vercel`, `railway`, `fly`, `render`, and `gh` CLIs are not installed locally, so live cloud deploy requires dashboard/browser authentication.
+- [x] Verified `pytest -v tests/test_api.py` (`15 passed in 19.03s`, including `test_hosted_cors_origins_and_regex`), `node --test tests/format.test.mjs tests/api.test.mjs` (`10 passed, 0 failed`), and `npm run build` (`built in 3.64s`).
 
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.

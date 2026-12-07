@@ -201,14 +201,30 @@ SnapRecall defaults to local-only operation, while providing container and stati
 | Mode | Backend | Frontend | Networking & Persistence |
 | --- | --- | --- | --- |
 | **Local (Default)** | `uvicorn main:app --host 127.0.0.1 --port 8000` | `npm run dev` on `http://127.0.0.1:5173` | Leave `VITE_API_BASE_URL` blank; Vite proxies `/api` and `/files` to `127.0.0.1:8000`. Data stays in `backend/uploads/` and `backend/chroma_db/`. |
-| **Hosted** | Build & run [backend/Dockerfile](backend/Dockerfile) (`EXPOSE 8000`) | Deploy `frontend/` to Vercel with [frontend/vercel.json](frontend/vercel.json) | Set `VITE_API_BASE_URL=https://your-backend.example.com` in Vercel (prefixes `/api/*` and `/files/*`). Set `SNAPRECALL_CORS_ORIGINS=https://your-frontend.vercel.app` and mount persistent volumes on `/app/uploads` and `/app/chroma_db`. |
+| **Hosted** | Build & run [backend/Dockerfile](backend/Dockerfile) (`${PORT:-8000}`) | Deploy `frontend/` to Vercel with [frontend/vercel.json](frontend/vercel.json) | Set `VITE_API_BASE_URL=https://your-backend.example.com` in Vercel (prefixes `/api/*` and `/files/*`). Set `SNAPRECALL_CORS_ORIGINS=https://your-frontend.vercel.app` (and optionally `SNAPRECALL_CORS_ORIGIN_REGEX=https://.*\.vercel\.app`) and mount persistent storage for uploads and ChromaDB. |
 
-Example Docker command for the backend:
+### Hosted Step-by-Step (Backend on Render/Railway + Frontend on Vercel)
+1. **Backend (Docker Web Service — e.g. Render or Railway):**
+   - **Root Directory:** `backend`
+   - **Runtime / Dockerfile:** `backend/Dockerfile` (`CMD` binds `0.0.0.0:${PORT:-8000}`)
+   - **Health Check Path:** `/api/health`
+   - **Environment Variables:**
+     - `SNAPRECALL_CORS_ORIGINS=https://your-frontend.vercel.app`
+     - `SNAPRECALL_CORS_ORIGIN_REGEX=https://.*\.vercel\.app` *(optional, enables Vercel preview URLs)*
+     - `SNAPRECALL_ENABLE_RERANKER=true` *(set `false` on low-RAM instances if needed)*
+     - `SNAPRECALL_UPLOADS_DIR=/var/data/uploads` & `SNAPRECALL_CHROMA_DIR=/var/data/chroma_db` *(if mounting a single persistent disk at `/var/data`)*
+2. **Frontend (Vercel):**
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite` (uses [frontend/vercel.json](frontend/vercel.json))
+   - **Build Command:** `npm run build` | **Output Directory:** `dist`
+   - **Environment Variable:** `VITE_API_BASE_URL=https://your-backend-service.onrender.com` *(no trailing slash needed; `api.js` strips trailing slashes automatically)*
+
+Example Docker command for local container testing on port `8080`:
 ```bash
 cd snaprecall/backend
 docker build -t snaprecall-backend .
-docker run -d -p 8000:8000 \
-  -e SNAPRECALL_CORS_ORIGINS="https://your-frontend.vercel.app" \
+docker run -d -p 8080:8000 \
+  -e SNAPRECALL_CORS_ORIGINS="https://your-frontend.vercel.app,http://127.0.0.1:5173" \
   -v snaprecall_uploads:/app/uploads \
   -v snaprecall_chroma:/app/chroma_db \
   snaprecall-backend

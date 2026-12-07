@@ -106,7 +106,8 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=list(cfg.cors_origins),
-        allow_credentials=True,
+        allow_origin_regex=cfg.cors_origin_regex or None,
+        allow_credentials=("*" not in cfg.cors_origins),
         allow_methods=["*"],
         allow_headers=["*"],
     )

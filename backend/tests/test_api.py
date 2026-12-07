@@ -903,3 +903,44 @@ def test_eval_retrieval_harness_runs_in_isolated_temp_store():
     assert 0.0 <= metrics["mrr"] <= 1.0
     assert metrics["latency_p50_ms"] >= 0.0
     assert metrics["latency_p95_ms"] >= metrics["latency_p50_ms"]
+
+
+def test_hosted_cors_origins_and_regex(tmp_path: Path, monkeypatch):
+    """Verify SNAPRECALL_CORS_ORIGINS and SNAPRECALL_CORS_ORIGIN_REGEX allow hosted frontend origins."""
+    monkeypatch.setenv(
+        "SNAPRECALL_CORS_ORIGINS",
+        "https://snaprecall.vercel.app,http://127.0.0.1:5173",
+    )
+    monkeypatch.setenv("SNAPRECALL_CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app")
+
+    settings = Settings(
+        uploads_dir=tmp_path / "uploads",
+        chroma_dir=tmp_path / "chroma_db",
+        collection_name="test_hosted_cors",
+        enable_reranker=False,
+    )
+    app = create_app(
+        settings=settings,
+        embedder=DeterministicTestEmbedder(),
+        ocr_engine=DeterministicTestOCR(),
+        warmup_on_startup=True,
+    )
+    with TestClient(app) as client:
+        res_exact = client.get(
+            "/api/health", headers={"Origin": "https://snaprecall.vercel.app"}
+        )
+        assert res_exact.status_code == 200
+        assert (
+            res_exact.headers.get("access-control-allow-origin")
+            == "https://snaprecall.vercel.app"
+        )
+
+        res_preview = client.get(
+            "/api/health",
+            headers={"Origin": "https://snaprecall-git-main-demo.vercel.app"},
+        )
+        assert res_preview.status_code == 200
+        assert (
+            res_preview.headers.get("access-control-allow-origin")
+            == "https://snaprecall-git-main-demo.vercel.app"
+        )

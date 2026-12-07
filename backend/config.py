@@ -124,3 +124,6 @@ class Settings:
             "SNAPRECALL_CORS_ORIGINS", DEFAULT_CORS_ORIGINS
         )
     )
+    cors_origin_regex: str = field(
+        default_factory=lambda: os.getenv("SNAPRECALL_CORS_ORIGIN_REGEX", "").strip()
+    )
