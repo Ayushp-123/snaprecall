@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchHealth,
   fetchItems,
-  getConfiguredApiBase,
   searchItems,
 } from './api';
 import DetailInspector from './components/DetailInspector';
@@ -72,7 +71,6 @@ export default function App() {
 
   const searchRequestSeq = useRef(0);
   const debounceTimer = useRef(null);
-  const configuredApiBase = getConfiguredApiBase();
 
   const loadHealthAndVault = useCallback(async () => {
     setIsLoadingVault(true);
@@ -400,7 +398,6 @@ export default function App() {
             <SettingsView
               health={health}
               healthError={healthError}
-              configuredApiBase={configuredApiBase}
               totalCount={vaultItems.length}
               libraryViewMode={libraryViewMode}
               onChangeLibraryViewMode={handleChangeLibraryViewMode}
