@@ -97,9 +97,7 @@ export default function App() {
         return pruned;
       });
     } catch (err) {
-      setVaultError(
-        err?.message || 'Backend unreachable at http://127.0.0.1:8000.'
-      );
+      setVaultError(err?.message || 'Backend unreachable.');
     } finally {
       setIsLoadingVault(false);
     }

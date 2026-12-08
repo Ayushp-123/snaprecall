@@ -193,7 +193,7 @@ def create_app(
             content={"detail": "Internal server error."},
         )
 
-    @application.get("/files/{stored_name:path}")
+    @application.api_route("/files/{stored_name:path}", methods=["GET", "HEAD"])
     def serve_stored_file(stored_name: str) -> FileResponse:
         try:
             target_path = resolve_upload_path(cfg.uploads_dir, stored_name)
@@ -207,7 +207,7 @@ def create_app(
         )
         return FileResponse(path=target_path, media_type=media_type)
 
-    @application.get("/api/health", response_model=HealthResponse)
+    @application.api_route("/api/health", methods=["GET", "HEAD"], response_model=HealthResponse)
     def get_health() -> HealthResponse:
         return HealthResponse(
             status="ok",

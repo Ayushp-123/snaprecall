@@ -945,6 +945,21 @@ def test_hosted_cors_origins_and_regex(tmp_path: Path, monkeypatch):
             == "https://snaprecall-git-main-demo.vercel.app"
         )
 
+        head_health = client.head("/api/health")
+        assert head_health.status_code == 200
+        preflight = client.options(
+            "/api/ingest",
+            headers={
+                "Origin": "https://snaprecall.vercel.app",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert preflight.status_code == 200
+        assert (
+            preflight.headers.get("access-control-allow-origin")
+            == "https://snaprecall.vercel.app"
+        )
+
 
 def test_security_upload_limits_mime_checks_and_path_isolation(
     tmp_path: Path, monkeypatch

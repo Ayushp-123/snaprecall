@@ -152,6 +152,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 ## Technical README Overhaul
 - [x] Crafted a comprehensive technical `README.md` anchored to `main` (`e340345`), featuring the centered brand hero (`frontend/public/favicon.svg`), capability summary, two Mermaid architecture diagrams (Hybrid Retrieval Pipeline & End-to-End System Architecture matching current frontend components and FastAPI layers), honest retrieval benchmark methodology (`eval_retrieval.py`), Windows PowerShell & Docker setup, full REST API and environment variable tables, security & single-operator hosted trust boundaries, accurate repository tree, contributing guide, MIT License, and author info.
 
+## Cloud Deployment Configuration Audit
+- [x] Audited `backend/Dockerfile`, `backend/.dockerignore`, `backend/config.py`, `backend/main.py`, `frontend/vercel.json`, `frontend/src/api.js`, `frontend/src/App.jsx`, `backend/.env.example`, and `frontend/.env.example` for Render/Railway Docker and Vercel compatibility.
+- [x] Fixed three deployment edge cases: added `exec` to `backend/Dockerfile` `CMD` so Uvicorn receives PID 1 `SIGTERM` directly for graceful container shutdown, added `HEAD` support alongside `GET` on `/api/health` and `/files/{stored_name}` in `backend/main.py` for PaaS/uptime `HEAD` health probes, and removed the hardcoded `127.0.0.1:8000` fallback string in `frontend/src/App.jsx`.
+- [x] Expanded `test_hosted_cors_origins_and_regex` in `backend/tests/test_api.py` to assert `HEAD /api/health` and CORS `OPTIONS` preflight, and verified `pytest -v tests/test_api.py` (`17 passed in 15.19s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (with and without `VITE_API_BASE_URL`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
