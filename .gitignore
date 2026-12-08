@@ -1,15 +1,39 @@
+# Python environments & caches
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
 .venv/
 venv/
 env/
+.coverage
+htmlcov/
+
+# Environment & credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local runtime & database artifacts
 backend/uploads/
 backend/chroma_db/
+uploads/
+chroma_db/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Frontend dependencies & build outputs
 frontend/node_modules/
 frontend/dist/
+dist/
+.vercel/
 frontend/.vercel/
-.env
-.env.local
+
+# OS metadata
 .DS_Store
 Thumbs.db

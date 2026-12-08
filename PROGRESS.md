@@ -144,6 +144,11 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Simplified `frontend/src/components/SettingsView.jsx` from a developer diagnostic panel into an end-user screen: replaced `VITE_API_BASE_URL`, `all-MiniLM-L6-v2`, `OCR Ready`, `Cross-Encoder Reranker`, and chunk count fields with a single `Vault Status` card (`Connected` / `Offline` / `Connecting` pill + `{totalCount} items saved` + `Refresh` button) and kept `Default library view`, `Default sort order`, and `Recently accessed history` (`Clear recently opened items`, removing `localStorage` phrasing and unused `formatModelShortName` / `getConfiguredApiBase` wiring across `SettingsView.jsx` and `App.jsx`).
 - [x] Verified `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), `npm run build` (`built in 2.85s`), and `pytest -v tests/test_api.py` (`17 passed in 15.41s`).
 
+## Pre-Push Security & Repo Hygiene Audit
+- [x] Audited `git status`, all `45` tracked files (`git ls-files`), full commit history (`git log -p --all`), blob sizes, and untracked/ignored directories: zero secrets, API keys, private keys, `.env` secrets, `.venv/`, `node_modules/`, `backend/uploads/`, `backend/chroma_db/`, or `frontend/dist/` artifacts are tracked or in history (largest blob: `frontend/package-lock.json` at `81,698` bytes).
+- [x] Tightened `.gitignore` and `backend/.dockerignore` to exclude `.env.*` (while keeping `!.env.example`), `*.pem` / `*.key` / `*.p12` / `*.pfx`, `*.db` / `*.sqlite` / `*.sqlite3`, `*.log`, `.coverage`, `htmlcov/`, and unanchored `uploads/`, `chroma_db/`, `dist/`, `.vercel/`.
+- [x] Verified `.gitignore` exclusions with `git check-ignore -v`, `pytest -v tests/test_api.py` (`17 passed in 20.74s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (`built in 4.35s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
