@@ -149,6 +149,9 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Tightened `.gitignore` and `backend/.dockerignore` to exclude `.env.*` (while keeping `!.env.example`), `*.pem` / `*.key` / `*.p12` / `*.pfx`, `*.db` / `*.sqlite` / `*.sqlite3`, `*.log`, `.coverage`, `htmlcov/`, and unanchored `uploads/`, `chroma_db/`, `dist/`, `.vercel/`.
 - [x] Verified `.gitignore` exclusions with `git check-ignore -v`, `pytest -v tests/test_api.py` (`17 passed in 20.74s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (`built in 4.35s`).
 
+## Technical README Overhaul
+- [x] Crafted a comprehensive technical `README.md` anchored to `main` (`e340345`), featuring the centered brand hero (`frontend/public/favicon.svg`), capability summary, two Mermaid architecture diagrams (Hybrid Retrieval Pipeline & End-to-End System Architecture matching current frontend components and FastAPI layers), honest retrieval benchmark methodology (`eval_retrieval.py`), Windows PowerShell & Docker setup, full REST API and environment variable tables, security & single-operator hosted trust boundaries, accurate repository tree, contributing guide, MIT License, and author info.
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
