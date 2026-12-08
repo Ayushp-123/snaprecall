@@ -191,133 +191,52 @@ export function toggleContextTag(note = '', tag = '') {
 }
 
 const STOP_QUERY_WORDS = new Set([
-  'about',
-  'after',
-  'again',
-  'because',
-  'before',
-  'below',
-  'between',
-  'clipboard',
-  'context',
-  'could',
-  'default',
-  'document',
-  'error_code',
-  'every',
-  'file',
-  'files',
-  'first',
-  'found',
-  'from',
-  'have',
-  'here',
-  'http',
-  'https',
-  'image',
-  'images',
-  'index',
-  'indexed',
-  'into',
-  'item',
-  'items',
-  'just',
-  'line',
-  'link',
-  'local',
-  'localhost',
-  'more',
-  'none',
-  'note',
-  'notes',
-  'null',
-  'other',
-  'page',
-  'pages',
-  'paste',
-  'photo',
-  'please',
-  'preview',
-  'screen',
-  'screenshot',
-  'screenshots',
-  'search',
-  'selected',
-  'should',
-  'snippet',
-  'some',
-  'status',
-  'text',
-  'that',
-  'their',
-  'there',
-  'these',
-  'this',
-  'those',
-  'through',
-  'title',
-  'true',
-  'false',
-  'undefined',
-  'untitled',
-  'using',
-  'vault',
-  'very',
-  'what',
-  'when',
-  'where',
-  'which',
-  'while',
-  'with',
-  'would',
-  'your',
+  'about', 'after', 'again', 'because', 'before', 'below', 'between', 'clipboard',
+  'context', 'could', 'default', 'document', 'error_code', 'every', 'false', 'file',
+  'files', 'first', 'found', 'from', 'have', 'here', 'http', 'https', 'image',
+  'images', 'index', 'indexed', 'into', 'item', 'items', 'just', 'line', 'link',
+  'local', 'localhost', 'more', 'none', 'note', 'notes', 'null', 'other', 'page',
+  'pages', 'paste', 'photo', 'please', 'preview', 'screen', 'screenshot',
+  'screenshots', 'search', 'selected', 'should', 'snippet', 'some', 'status',
+  'text', 'that', 'their', 'there', 'these', 'this', 'those', 'through', 'title',
+  'true', 'undefined', 'untitled', 'using', 'vault', 'very', 'what', 'when',
+  'where', 'which', 'while', 'with', 'would', 'your',
 ]);
 
 function extractCandidateTokens(text = '') {
   return String(text || '')
     .split(/[^A-Za-z0-9_+-]+/)
     .map((tok) => tok.trim().replace(/^[_+-]+|[_+-]+$/g, ''))
-    .filter((tok) => {
-      if (tok.length < 4 || tok.length > 16) return false;
-      if (/^\d+$/.test(tok)) return false;
-      if (/^[0-9a-f]{7,}$/i.test(tok) && /\d/.test(tok)) return false;
-      if (!/[A-Za-z]/.test(tok)) return false;
-      return !STOP_QUERY_WORDS.has(tok.toLowerCase());
-    });
+    .filter(
+      (tok) =>
+        tok.length >= 4 &&
+        tok.length <= 16 &&
+        !/^\d+$/.test(tok) &&
+        !(/^[0-9a-f]{7,}$/i.test(tok) && /\d/.test(tok)) &&
+        /[A-Za-z]/.test(tok) &&
+        !STOP_QUERY_WORDS.has(tok.toLowerCase())
+    );
 }
 
 function collectItemTerms(item) {
   const seen = new Set();
   const ordered = [];
-
   const pushUnique = (tok) => {
     const lower = tok.toLowerCase();
-    if (seen.has(lower)) return;
-    seen.add(lower);
-    ordered.push(tok);
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      ordered.push(tok);
+    }
   };
-
-  for (const tok of extractCandidateTokens(item?.note || '')) {
-    pushUnique(tok);
+  const stem = String(item?.filename || '').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[_-]+/g, ' ');
+  for (const text of [item?.note || '', stem, item?.preview || '']) {
+    for (const tok of extractCandidateTokens(text)) pushUnique(tok);
   }
-  const stem = String(item?.filename || '')
-    .replace(/\.[A-Za-z0-9]{1,5}$/, '')
-    .replace(/[_-]+/g, ' ');
-  for (const tok of extractCandidateTokens(stem)) {
-    pushUnique(tok);
-  }
-  for (const tok of extractCandidateTokens(item?.preview || '')) {
-    pushUnique(tok);
-  }
-
   return ordered;
 }
 
 export function deriveQuickQueries(items = [], limit = 4) {
-  if (!Array.isArray(items) || items.length === 0 || limit <= 0) {
-    return [];
-  }
-
+  if (!Array.isArray(items) || items.length === 0 || limit <= 0) return [];
   const perItemBuckets = items.map(collectItemTerms).filter((b) => b.length > 0);
   if (perItemBuckets.length === 0) return [];
 
@@ -325,7 +244,6 @@ export function deriveQuickQueries(items = [], limit = 4) {
   const candidates = [];
   const cursors = new Array(perItemBuckets.length).fill(0);
 
-  // Round-robin across distinct vault items so chips span varied records first
   let progressed = true;
   while (candidates.length < limit && progressed) {
     progressed = false;
@@ -343,7 +261,6 @@ export function deriveQuickQueries(items = [], limit = 4) {
       }
     }
   }
-
   return candidates.slice(0, limit);
 }
 
@@ -353,45 +270,43 @@ export const SORT_STORAGE_KEY = 'snaprecall_library_sort_v1';
 export const LIBRARY_SORT_OPTIONS = ['newest', 'oldest', 'name'];
 export const MAX_RECENT_ACCESSED = 12;
 
+function readStorage(storage, key) {
+  try {
+    return storage?.getItem?.(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(storage, key, value) {
+  try {
+    storage?.setItem?.(key, value);
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
 export function loadRecentAccessedIds(storage = globalThis?.localStorage) {
   try {
-    if (!storage || typeof storage.getItem !== 'function') return [];
-    const raw = storage.getItem(RECENT_ACCESSED_STORAGE_KEY);
+    const raw = readStorage(storage, RECENT_ACCESSED_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id) => typeof id === 'string' && id.trim().length > 0);
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string' && id.trim().length > 0) : [];
   } catch {
     return [];
   }
 }
 
 export function saveRecentAccessedIds(ids = [], storage = globalThis?.localStorage) {
-  try {
-    if (!storage || typeof storage.setItem !== 'function') return;
-    const clean = [];
-    const seen = new Set();
-    for (const id of ids || []) {
-      if (typeof id === 'string' && id.trim() && !seen.has(id)) {
-        seen.add(id);
-        clean.push(id);
-        if (clean.length >= MAX_RECENT_ACCESSED) break;
-      }
-    }
-    storage.setItem(RECENT_ACCESSED_STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // Ignore storage quota or private browsing errors.
-  }
+  const clean = Array.from(
+    new Set((ids || []).filter((id) => typeof id === 'string' && id.trim()))
+  ).slice(0, MAX_RECENT_ACCESSED);
+  writeStorage(storage, RECENT_ACCESSED_STORAGE_KEY, JSON.stringify(clean));
 }
 
-export function recordRecentAccessedId(
-  ids = [],
-  docId,
-  maxItems = MAX_RECENT_ACCESSED
-) {
+export function recordRecentAccessedId(ids = [], docId, maxItems = MAX_RECENT_ACCESSED) {
   if (!docId || typeof docId !== 'string') return Array.isArray(ids) ? [...ids] : [];
-  const filtered = (Array.isArray(ids) ? ids : []).filter((id) => id !== docId);
-  return [docId, ...filtered].slice(0, maxItems);
+  return [docId, ...(Array.isArray(ids) ? ids : []).filter((id) => id !== docId)].slice(0, maxItems);
 }
 
 export function pruneRecentAccessedIds(ids = [], existingItems = []) {
@@ -401,41 +316,17 @@ export function pruneRecentAccessedIds(ids = [], existingItems = []) {
 }
 
 export function resolveRecentAccessedItems(ids = [], existingItems = [], limit = 8) {
-  if (!Array.isArray(ids) || !Array.isArray(existingItems) || limit <= 0) {
-    return [];
-  }
-  const byId = new Map();
-  for (const item of existingItems) {
-    if (item?.id) byId.set(item.id, item);
-  }
-  const resolved = [];
-  for (const id of ids) {
-    const match = byId.get(id);
-    if (match) {
-      resolved.push(match);
-      if (resolved.length >= limit) break;
-    }
-  }
-  return resolved;
+  if (!Array.isArray(ids) || !Array.isArray(existingItems) || limit <= 0) return [];
+  const byId = new Map(existingItems.filter((item) => item?.id).map((item) => [item.id, item]));
+  return ids.map((id) => byId.get(id)).filter(Boolean).slice(0, limit);
 }
 
 export function loadLibraryViewMode(storage = globalThis?.localStorage) {
-  try {
-    const val = storage?.getItem?.(VIEW_MODE_STORAGE_KEY);
-    return val === 'grid' ? 'grid' : 'list';
-  } catch {
-    return 'list';
-  }
+  return readStorage(storage, VIEW_MODE_STORAGE_KEY) === 'grid' ? 'grid' : 'list';
 }
 
 export function saveLibraryViewMode(mode, storage = globalThis?.localStorage) {
-  try {
-    if (mode === 'grid' || mode === 'list') {
-      storage?.setItem?.(VIEW_MODE_STORAGE_KEY, mode);
-    }
-  } catch {
-    // Ignore storage failures.
-  }
+  if (mode === 'grid' || mode === 'list') writeStorage(storage, VIEW_MODE_STORAGE_KEY, mode);
 }
 
 export function formatModelShortName(modelName = '') {
@@ -448,78 +339,36 @@ export function formatModelShortName(modelName = '') {
 export function classifySearchMatch(item = {}) {
   const semantic = Number(item?.semantic_score || 0);
   const lexical = Number(item?.lexical_score || 0);
-  const hasLexical = lexical > 0;
-
-  if (
-    hasLexical &&
-    (semantic <= 0.12 || (lexical >= 0.45 && lexical >= semantic))
-  ) {
-    return {
-      kind: 'exact',
-      label: 'Exact match',
-      shortLabel: 'BM25 Exact',
-      hasLexical: true,
-      hasSemantic: semantic > 0,
-    };
+  if (lexical > 0 && (semantic <= 0.12 || (lexical >= 0.45 && lexical >= semantic))) {
+    return { kind: 'exact', label: 'Exact match', shortLabel: 'BM25 Exact', hasLexical: true, hasSemantic: semantic > 0 };
   }
-
-  if (hasLexical) {
-    return {
-      kind: 'hybrid',
-      label: 'Exact + Semantic',
-      shortLabel: 'BM25 + Dense',
-      hasLexical: true,
-      hasSemantic: semantic > 0,
-    };
+  if (lexical > 0) {
+    return { kind: 'hybrid', label: 'Exact + Semantic', shortLabel: 'BM25 + Dense', hasLexical: true, hasSemantic: semantic > 0 };
   }
-
-  return {
-    kind: 'semantic',
-    label: 'Semantic match',
-    shortLabel: 'Dense / RRF',
-    hasLexical: false,
-    hasSemantic: true,
-  };
+  return { kind: 'semantic', label: 'Semantic match', shortLabel: 'Dense / RRF', hasLexical: false, hasSemantic: true };
 }
 
 export function summarizeMatchBreakdown(items = []) {
   let lexicalHits = 0;
   let semanticOnlyHits = 0;
-
   for (const item of items || []) {
-    const match = classifySearchMatch(item);
-    if (match.hasLexical) {
-      lexicalHits += 1;
-    } else {
-      semanticOnlyHits += 1;
-    }
+    if (classifySearchMatch(item).hasLexical) lexicalHits += 1;
+    else semanticOnlyHits += 1;
   }
-
   return { lexicalHits, semanticOnlyHits };
 }
 
 export function loadLibrarySortOrder(storage = globalThis?.localStorage) {
-  try {
-    const val = storage?.getItem?.(SORT_STORAGE_KEY);
-    return LIBRARY_SORT_OPTIONS.includes(val) ? val : 'newest';
-  } catch {
-    return 'newest';
-  }
+  const val = readStorage(storage, SORT_STORAGE_KEY);
+  return LIBRARY_SORT_OPTIONS.includes(val) ? val : 'newest';
 }
 
 export function saveLibrarySortOrder(sortBy, storage = globalThis?.localStorage) {
-  try {
-    if (LIBRARY_SORT_OPTIONS.includes(sortBy)) {
-      storage?.setItem?.(SORT_STORAGE_KEY, sortBy);
-    }
-  } catch {
-    // Ignore storage failures.
-  }
+  if (LIBRARY_SORT_OPTIONS.includes(sortBy)) writeStorage(storage, SORT_STORAGE_KEY, sortBy);
 }
 
 function parseTimestampMs(isoString) {
-  if (!isoString) return 0;
-  const ms = Date.parse(isoString);
+  const ms = isoString ? Date.parse(isoString) : 0;
   return Number.isNaN(ms) ? 0 : ms;
 }
 
@@ -528,53 +377,30 @@ export function filterAndSortLibraryItems(
   { category = 'all', filterQuery = '', sortBy = 'newest' } = {}
 ) {
   if (!Array.isArray(items)) return [];
-
   const cleanCategory = String(category || 'all').toLowerCase();
   const q = String(filterQuery || '').trim().toLowerCase();
 
   const filtered = items.filter((item) => {
     if (!item) return false;
-    if (
-      cleanCategory !== 'all' &&
-      cleanCategory !== 'recent' &&
-      item.file_type !== cleanCategory
-    ) {
+    if (cleanCategory !== 'all' && cleanCategory !== 'recent' && item.file_type !== cleanCategory) {
       return false;
     }
-
     if (!q) return true;
-    const haystack = [
-      item.filename,
-      item.note,
-      item.preview,
-      getExtensionLabel(item),
-    ]
+    return [item.filename, item.note, item.preview, getExtensionLabel(item)]
       .filter(Boolean)
       .join(' ')
-      .toLowerCase();
-    return haystack.includes(q);
+      .toLowerCase()
+      .includes(q);
   });
 
-  const sorted = [...filtered];
-  if (sortBy === 'name') {
-    sorted.sort((a, b) =>
-      String(a?.filename || '').localeCompare(String(b?.filename || ''), undefined, {
-        sensitivity: 'base',
-      })
-    );
-  } else if (sortBy === 'oldest') {
-    sorted.sort((a, b) => {
-      const diff = parseTimestampMs(a?.created_at) - parseTimestampMs(b?.created_at);
-      if (diff !== 0) return diff;
-      return String(a?.filename || '').localeCompare(String(b?.filename || ''));
-    });
-  } else {
-    sorted.sort((a, b) => {
-      const diff = parseTimestampMs(b?.created_at) - parseTimestampMs(a?.created_at);
-      if (diff !== 0) return diff;
-      return String(a?.filename || '').localeCompare(String(b?.filename || ''));
-    });
-  }
+  if (sortBy === 'preserve') return filtered;
 
-  return sorted;
+  return [...filtered].sort((a, b) => {
+    const byName = () =>
+      String(a?.filename || '').localeCompare(String(b?.filename || ''), undefined, { sensitivity: 'base' });
+    if (sortBy === 'name') return byName();
+    const diff = parseTimestampMs(a?.created_at) - parseTimestampMs(b?.created_at);
+    if (diff !== 0) return sortBy === 'oldest' ? diff : -diff;
+    return String(a?.filename || '').localeCompare(String(b?.filename || ''));
+  });
 }

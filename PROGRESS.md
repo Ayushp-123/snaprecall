@@ -132,6 +132,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Hardened frontend URL resolution with `sanitizeSafeHref()` + `resolveFileUrl()` in `src/api.js` (blocking `javascript:`, `data:`, `file:`, control chars, and protocol-relative `//` URLs), added `rel="noopener noreferrer"` on external anchors, and consolidated duplicated thumbnail/match-badge markup into shared `MediaThumb.jsx` and `MatchBadge.jsx` plus search handler cleanup in `App.jsx`.
 - [x] Added targeted security tests (`test_security_upload_limits_mime_checks_and_path_isolation`, `test_note_ingestion_blocks_unsafe_url_schemes_and_control_chars`, and `sanitizeSafeHref` coverage) and verified `pytest -v tests/test_api.py` (`17 passed in 21.19s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (`built in 4.40s`).
 
+## Net Line Reduction Refactor
+- [x] Tightened `backend/` (`config.py`, `extractors.py`, `main.py`, `store.py`) and `frontend/src/` (`utils/format.js`, `components/NavSidebar.jsx`, `components/IngestPanel.jsx`, `components/LibraryView.jsx`) with `-696` net code lines (`482 insertions(+), 1178 deletions(-)` across 8 source files) while preserving all UI layout/behavior, security guards (`413` byte limit, MIME allowlist, path containment, `http(s)` URL checks, `nosniff`, generic `500` errors), and API contracts.
+- [x] Verified `pytest -v tests/test_api.py` (`17 passed in 35.31s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (`built in 6.95s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.

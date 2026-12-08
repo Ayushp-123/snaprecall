@@ -236,29 +236,19 @@ def extract_pdf_pages(raw_bytes: bytes) -> list[tuple[int, str]]:
     """Extract 1-based (page_number, text) pairs across all readable non-empty PDF pages."""
     try:
         reader = PdfReader(io.BytesIO(raw_bytes))
-        if reader.is_encrypted:
-            decrypt_status = reader.decrypt("")
-            if not decrypt_status:
-                raise TextExtractionError(
-                    "Encrypted PDF files requiring a password cannot be indexed."
-                )
-
-        pages: list[tuple[int, str]] = []
-        for page_num, page in enumerate(reader.pages, start=1):
-            page_text = (page.extract_text() or "").strip()
-            if page_text:
-                pages.append((page_num, page_text))
-        return pages
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise TextExtractionError(
+                "Encrypted PDF files requiring a password cannot be indexed."
+            )
+        return [
+            (page_num, page_text)
+            for page_num, page in enumerate(reader.pages, start=1)
+            if (page_text := (page.extract_text() or "").strip())
+        ]
     except TextExtractionError:
         raise
     except (PdfReadError, OSError, ValueError, KeyError, IndexError) as exc:
         raise TextExtractionError("Corrupt or unreadable PDF file.") from exc
-
-
-def extract_pdf_text(raw_bytes: bytes) -> str:
-    """Extract concatenated text across all readable pages of a PDF byte stream."""
-    pages = extract_pdf_pages(raw_bytes)
-    return "\n\n".join(text for _, text in pages).strip()
 
 
 def extract_utf8_text(raw_bytes: bytes) -> str:
@@ -285,26 +275,9 @@ def extract_document_segments(
         return text, ([(0, text)] if text else [])
     if file_type == "pdf":
         pages = extract_pdf_pages(raw_bytes)
-        full_text = "\n\n".join(text for _, text in pages).strip()
-        return full_text, pages
+        return "\n\n".join(text for _, text in pages).strip(), pages
     text = extract_utf8_text(raw_bytes)
     return text, ([(0, text)] if text else [])
-
-
-def extract_document_text(
-    raw_bytes: bytes,
-    extension: str,
-    ocr_engine: OCREngine,
-    min_confidence: float = 0.45,
-) -> str:
-    """Dispatch text extraction based on validated file extension."""
-    full_text, _ = extract_document_segments(
-        raw_bytes=raw_bytes,
-        extension=extension,
-        ocr_engine=ocr_engine,
-        min_confidence=min_confidence,
-    )
-    return full_text
 
 
 def chunk_document_segments(

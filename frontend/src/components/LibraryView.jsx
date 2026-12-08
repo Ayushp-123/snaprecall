@@ -124,39 +124,18 @@ export default function LibraryView({
   const [deleteError, setDeleteError] = useState('');
 
   const isRecentView = activeView === 'recent';
-  const recentSource =
-    isRecentView && recentTab === 'accessed' ? recentlyAccessedItems : items;
-
-  const displayedItems = isRecentView
-    ? filterAndSortLibraryItems(recentSource, {
-        category: 'all',
-        filterQuery,
-        sortBy: recentTab === 'accessed' && sortBy === 'newest' ? 'preserve' : sortBy,
-      })
-    : filterAndSortLibraryItems(items, {
-        category: activeView,
-        filterQuery,
-        sortBy,
-      });
-
-  // Preserve exact recently-accessed order when sortBy is default 'newest' in Accessed tab
-  const visibleItems =
+  const effectiveSort =
     isRecentView && recentTab === 'accessed' && sortBy === 'newest'
-      ? recentSource.filter((item) => {
-          if (!filterQuery.trim()) return true;
-          const q = filterQuery.trim().toLowerCase();
-          return [
-            item.filename,
-            item.note,
-            item.preview,
-            getExtensionLabel(item),
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
-            .includes(q);
-        })
-      : displayedItems;
+      ? 'preserve'
+      : sortBy;
+  const visibleItems = filterAndSortLibraryItems(
+    isRecentView && recentTab === 'accessed' ? recentlyAccessedItems : items,
+    {
+      category: isRecentView ? 'all' : activeView,
+      filterQuery,
+      sortBy: effectiveSort,
+    }
+  );
 
   async function handleConfirmDelete(docId) {
     if (deletingId) return;

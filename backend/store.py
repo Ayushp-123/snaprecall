@@ -144,21 +144,15 @@ def tokenize_lexical(text: str) -> list[str]:
         raw = match.group(0)
         lowered = raw.lower()
         tokens.append(lowered)
-
         sub_seen: set[str] = {lowered}
-        if any(sep in raw for sep in "@._:/-"):
-            for part in re.findall(r"[^\W_]+", raw, flags=re.UNICODE):
-                part_lower = part.lower()
-                if part_lower and part_lower not in sub_seen:
-                    sub_seen.add(part_lower)
-                    tokens.append(part_lower)
-                for camel in _CAMEL_PART_RE.findall(part):
-                    camel_lower = camel.lower()
-                    if len(camel_lower) >= 2 and camel_lower not in sub_seen:
-                        sub_seen.add(camel_lower)
-                        tokens.append(camel_lower)
-        else:
-            for camel in _CAMEL_PART_RE.findall(raw):
+
+        pieces = re.findall(r"[^\W_]+", raw, flags=re.UNICODE) if any(sep in raw for sep in "@._:/-") else (raw,)
+        for part in pieces:
+            part_lower = part.lower()
+            if len(pieces) > 1 and part_lower and part_lower not in sub_seen:
+                sub_seen.add(part_lower)
+                tokens.append(part_lower)
+            for camel in _CAMEL_PART_RE.findall(part):
                 camel_lower = camel.lower()
                 if len(camel_lower) >= 2 and camel_lower not in sub_seen:
                     sub_seen.add(camel_lower)
@@ -173,14 +167,7 @@ def tokenize_query(query: str) -> list[str]:
     if not raw_tokens:
         return []
     long_tokens = [tok for tok in raw_tokens if len(tok) >= 2]
-    selected = long_tokens if long_tokens else raw_tokens
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for tok in selected:
-        if tok not in seen:
-            seen.add(tok)
-            ordered.append(tok)
-    return ordered
+    return list(dict.fromkeys(long_tokens or raw_tokens))
 
 
 def _term_matches(term: str, haystack_lower: str) -> bool:
@@ -190,64 +177,36 @@ def _term_matches(term: str, haystack_lower: str) -> bool:
 
 
 def _extract_relevant_snippet(
-    chunk_text: str,
-    note: str,
-    matched_terms: list[str],
-    max_len: int = 240,
+    chunk_text: str, note: str, matched_terms: list[str], max_len: int = 240
 ) -> str:
     """Extract a contextual passage centered around the strongest matched keyword."""
     primary_source = " ".join(chunk_text.split())
     note_source = " ".join(note.split())
-
-    target_text = ""
-    if primary_source:
-        lower_primary = primary_source.lower()
-        if any(_term_matches(term, lower_primary) for term in matched_terms):
-            target_text = primary_source
-
-    if not target_text and note_source:
-        lower_note = note_source.lower()
-        if any(_term_matches(term, lower_note) for term in matched_terms):
-            target_text = note_source
-
-    if not target_text:
-        target_text = primary_source or note_source
-
-    if not target_text:
-        return ""
-    if len(target_text) <= max_len:
+    target_text = next(
+        (s for s in (primary_source, note_source) if s and any(_term_matches(t, s.lower()) for t in matched_terms)),
+        primary_source or note_source,
+    )
+    if not target_text or len(target_text) <= max_len:
         return target_text
 
     lower_target = target_text.lower()
-    hit_index = -1
-    for term in sorted(matched_terms, key=len, reverse=True):
-        idx = lower_target.find(term)
-        if idx != -1:
-            hit_index = idx
-            break
-
+    hit_index = next(
+        (idx for term in sorted(matched_terms, key=len, reverse=True) if (idx := lower_target.find(term)) != -1),
+        -1,
+    )
     if hit_index == -1:
         return build_preview(target_text, "", max_len=max_len)
 
-    window_before = max_len // 3
-    start = max(0, hit_index - window_before)
-    if start > 0:
-        next_space = target_text.find(" ", start)
-        if next_space != -1 and next_space < hit_index:
-            start = next_space + 1
+    start = max(0, hit_index - max_len // 3)
+    if start > 0 and (next_space := target_text.find(" ", start)) != -1 and next_space < hit_index:
+        start = next_space + 1
 
     end = min(len(target_text), start + max_len)
-    if end < len(target_text):
-        prev_space = target_text.rfind(" ", start, end)
-        if prev_space > start + max_len // 2:
-            end = prev_space
+    if end < len(target_text) and (prev_space := target_text.rfind(" ", start, end)) > start + max_len // 2:
+        end = prev_space
 
     snippet = target_text[start:end].strip()
-    if start > 0:
-        snippet = f"...{snippet}"
-    if end < len(target_text):
-        snippet = f"{snippet}..."
-    return snippet
+    return f"{'...' if start > 0 else ''}{snippet}{'...' if end < len(target_text) else ''}"
 
 
 def compute_sha256(raw_bytes: bytes) -> str:
@@ -343,16 +302,11 @@ class SnapRecallStore:
         payload = self._collection.get(include=["metadatas", "documents"])
         ids = payload.get("ids") or []
         metadatas = payload.get("metadatas") or []
-        documents = payload.get("documents") or []
-        if not documents:
-            documents = [""] * len(ids)
-
-        entries: list[dict[str, Any]] = []
-        for chroma_id, meta, doc_str in zip(ids, metadatas, documents):
-            entries.append(
-                self._build_chunk_entry(chroma_id, meta or {}, str(doc_str or ""))
-            )
-        self._chunks = entries
+        documents = payload.get("documents") or [""] * len(ids)
+        self._chunks = [
+            self._build_chunk_entry(cid, meta or {}, str(doc_str or ""))
+            for cid, meta, doc_str in zip(ids, metadatas, documents)
+        ]
         self._rebuild_bm25()
 
     def _ensure_synced(self) -> None:
@@ -694,52 +648,43 @@ class SnapRecallStore:
         if not _VALID_DOC_ID_RE.fullmatch(doc_id or ""):
             raise KeyError(doc_id)
 
-        chunk_matches = self._collection.get(
-            where={"doc_id": doc_id},
-            include=["metadatas"],
-        )
-        target_ids = list(chunk_matches.get("ids") or [])
-        metadatas = list(chunk_matches.get("metadatas") or [])
-
-        # Also support legacy single-record items whose Chroma ID equals doc_id.
-        if not target_ids:
-            legacy_matches = self._collection.get(ids=[doc_id], include=["metadatas"])
-            target_ids = list(legacy_matches.get("ids") or [])
-            metadatas = list(legacy_matches.get("metadatas") or [])
+        target_ids: list[str] = []
+        metadatas: list[dict[str, Any]] = []
+        for query_kwargs in ({"where": {"doc_id": doc_id}}, {"ids": [doc_id]}):
+            matches = self._collection.get(include=["metadatas"], **query_kwargs)
+            target_ids = list(matches.get("ids") or [])
+            metadatas = list(matches.get("metadatas") or [])
+            if target_ids:
+                break
 
         if not target_ids:
             raise KeyError(doc_id)
 
         stored_filenames = {
-            str(meta.get("stored_filename", ""))
-            for meta in metadatas
-            if meta and meta.get("stored_filename")
+            str(m["stored_filename"]) for m in metadatas if m and m.get("stored_filename")
         }
-
         self._collection.delete(ids=target_ids)
         deleted_set = set(target_ids)
-        self._chunks = [
-            entry for entry in self._chunks if entry["chroma_id"] not in deleted_set
-        ]
+        self._chunks = [e for e in self._chunks if e["chroma_id"] not in deleted_set]
         self._rebuild_bm25()
 
-        file_removed = False
-        if stored_filenames:
-            remaining_files: set[str] = set()
-            if self.chunk_count() > 0:
-                remaining = self._collection.get(include=["metadatas"])
-                for rem_meta in remaining.get("metadatas") or []:
-                    if rem_meta and rem_meta.get("stored_filename"):
-                        remaining_files.add(str(rem_meta["stored_filename"]))
+        remaining_files: set[str] = set()
+        if stored_filenames and self.chunk_count() > 0:
+            remaining = self._collection.get(include=["metadatas"])
+            remaining_files = {
+                str(m["stored_filename"])
+                for m in (remaining.get("metadatas") or [])
+                if m and m.get("stored_filename")
+            }
 
-            for stored_filename in stored_filenames:
-                if stored_filename not in remaining_files:
-                    try:
-                        target_path = resolve_upload_path(self.uploads_dir, stored_filename)
-                    except TextExtractionError:
-                        continue
-                    if target_path.is_file():
-                        target_path.unlink()
-                        file_removed = True
+        file_removed = False
+        for stored_filename in stored_filenames - remaining_files:
+            try:
+                target_path = resolve_upload_path(self.uploads_dir, stored_filename)
+            except TextExtractionError:
+                continue
+            if target_path.is_file():
+                target_path.unlink()
+                file_removed = True
 
         return True, file_removed

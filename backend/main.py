@@ -198,19 +198,11 @@ def create_app(
         try:
             target_path = resolve_upload_path(cfg.uploads_dir, stored_name)
         except TextExtractionError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="File not found.",
-            ) from exc
-
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found.") from exc
         if not target_path.is_file():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="File not found.",
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found.")
 
-        ext = target_path.suffix.lower()
-        media_type = _SAFE_MEDIA_TYPES.get(ext) or (
+        media_type = _SAFE_MEDIA_TYPES.get(target_path.suffix.lower()) or (
             mimetypes.guess_type(target_path.name)[0] or "application/octet-stream"
         )
         return FileResponse(path=target_path, media_type=media_type)
@@ -251,19 +243,12 @@ def create_app(
 
         raw_bytes = await _read_upload_bytes_limited(file, cfg.max_file_size_bytes)
         if not raw_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded file is empty (0 bytes).",
-            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty (0 bytes).")
 
-        effective_allow = bool(
-            allow_duplicate or _query_bool_flag(request, "allow_duplicate")
-        )
+        effective_allow = bool(allow_duplicate or _query_bool_flag(request, "allow_duplicate"))
         digest = compute_sha256(raw_bytes)
-        if not effective_allow:
-            existing = store.find_by_sha256(digest)
-            if existing is not None:
-                return _duplicate_conflict_response(existing)
+        if not effective_allow and (existing := store.find_by_sha256(digest)) is not None:
+            return _duplicate_conflict_response(existing)
 
         try:
             extracted_text, segments = extract_document_segments(
@@ -329,14 +314,10 @@ def create_app(
                 detail=f"Note exceeds maximum local limit of {cfg.max_file_size_bytes // (1024 * 1024)} MB.",
             )
 
-        effective_allow = bool(
-            payload.allow_duplicate or _query_bool_flag(request, "allow_duplicate")
-        )
+        effective_allow = bool(payload.allow_duplicate or _query_bool_flag(request, "allow_duplicate"))
         digest = compute_sha256(raw_bytes)
-        if not effective_allow:
-            existing = store.find_by_sha256(digest)
-            if existing is not None:
-                return _duplicate_conflict_response(existing)
+        if not effective_allow and (existing := store.find_by_sha256(digest)) is not None:
+            return _duplicate_conflict_response(existing)
 
         candidate_name = derive_note_filename(clean_title, clean_content)
         display_filename, stored_filename, _ = sanitize_filename(candidate_name)

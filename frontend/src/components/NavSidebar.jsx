@@ -23,6 +23,11 @@ const PRIMARY_ITEMS = [
   { id: 'recent', label: 'Recent', icon: Clock },
 ];
 
+const NAV_BTN_ACTIVE =
+  'border border-[#E3DFD5] bg-[#FFFFFF] font-semibold text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.05)]';
+const NAV_BTN_IDLE =
+  'border border-transparent font-medium text-[#5C5850] hover:bg-[#EFECE4]/75 hover:text-[#1C1B18]';
+
 function BrandLockup({ compact = false, onGoHome }) {
   return (
     <a
@@ -37,22 +42,8 @@ function BrandLockup({ compact = false, onGoHome }) {
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E3DFD5] bg-[#FFFFFF] text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.06)] transition-all duration-150 group-hover:border-[#B84323]"
         aria-hidden="true"
       >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 16 16"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <rect
-            x="2"
-            y="2"
-            width="12"
-            height="12"
-            rx="2.5"
-            stroke="currentColor"
-            strokeWidth="1.4"
-          />
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.4" />
           <circle cx="8" cy="8" r="2.3" fill="#B84323" />
         </svg>
       </span>
@@ -67,17 +58,13 @@ function BrandLockup({ compact = false, onGoHome }) {
 
 function HealthDot({ health, healthError }) {
   const isReady = Boolean(health && health.status === 'ok');
+  const colorClass = healthError ? 'bg-[#B84323]' : isReady ? 'bg-[#256B4E]' : 'bg-[#857F74]';
+  const label = healthError ? 'Offline' : isReady ? 'Ready' : 'Connecting';
   return (
     <span
-      className={`h-2 w-2 shrink-0 rounded-full ring-2 ring-[#FFFFFF] ${
-        healthError
-          ? 'bg-[#B84323]'
-          : isReady
-            ? 'bg-[#256B4E]'
-            : 'bg-[#857F74]'
-      }`}
+      className={`h-2 w-2 shrink-0 rounded-full ring-2 ring-[#FFFFFF] ${colorClass}`}
       title={healthError ? 'Backend offline' : isReady ? 'Indexing ready' : 'Connecting'}
-      aria-label={healthError ? 'Offline' : isReady ? 'Ready' : 'Connecting'}
+      aria-label={label}
     />
   );
 }
@@ -96,7 +83,6 @@ function SidebarNavContent({
 
   return (
     <div className="flex h-full flex-col px-3.5 py-4">
-      {/* Brand Row */}
       <div className="mb-4 flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           <BrandLockup onGoHome={() => onSelectNav('home')} />
@@ -105,7 +91,6 @@ function SidebarNavContent({
         {headerRight}
       </div>
 
-      {/* Primary Capture CTA */}
       <button
         type="button"
         onClick={onOpenCapture}
@@ -115,45 +100,27 @@ function SidebarNavContent({
         <span>Capture</span>
       </button>
 
-      {/* Primary Navigation Links */}
       <nav aria-label="Workspace navigation" className="flex-1 space-y-1">
-        {PRIMARY_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = effectiveNav === item.id;
-          const count = item.countKey ? typeCounts[item.countKey] ?? 0 : null;
-
+        {PRIMARY_ITEMS.map(({ id, label, icon: Icon, countKey }) => {
+          const active = effectiveNav === id;
+          const count = countKey ? typeCounts[countKey] ?? 0 : null;
           return (
             <button
-              key={item.id}
+              key={id}
               type="button"
-              onClick={() => onSelectNav(item.id)}
+              onClick={() => onSelectNav(id)}
               aria-current={active ? 'page' : undefined}
-              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-                active
-                  ? 'border border-[#E3DFD5] bg-[#FFFFFF] font-semibold text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.05)]'
-                  : 'border border-transparent font-medium text-[#5C5850] hover:bg-[#EFECE4]/75 hover:text-[#1C1B18]'
-              }`}
+              className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${active ? NAV_BTN_ACTIVE : NAV_BTN_IDLE}`}
             >
               <span className="flex min-w-0 items-center gap-2.5">
                 <Icon
-                  className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
-                    active
-                      ? 'text-[#B84323]'
-                      : 'text-[#857F74] group-hover:text-[#1C1B18]'
-                  }`}
+                  className={`h-4 w-4 shrink-0 transition-colors duration-150 ${active ? 'text-[#B84323]' : 'text-[#857F74] group-hover:text-[#1C1B18]'}`}
                   aria-hidden="true"
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{label}</span>
               </span>
-
               {count !== null && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
-                    active
-                      ? 'bg-[#FBF1EE] text-[#B84323]'
-                      : 'bg-[#EFECE4] text-[#5C5850]'
-                  }`}
-                >
+                <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${active ? 'bg-[#FBF1EE] text-[#B84323]' : 'bg-[#EFECE4] text-[#5C5850]'}`}>
                   {count}
                 </span>
               )}
@@ -162,24 +129,15 @@ function SidebarNavContent({
         })}
       </nav>
 
-      {/* Footer Settings & Compact Vault Metric */}
       <div className="mt-4 space-y-2 border-t border-[#E3DFD5] pt-3">
         <button
           type="button"
           onClick={() => onSelectNav('settings')}
           aria-current={effectiveNav === 'settings' ? 'page' : undefined}
-          className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-            effectiveNav === 'settings'
-              ? 'border border-[#E3DFD5] bg-[#FFFFFF] font-semibold text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.05)]'
-              : 'border border-transparent font-medium text-[#5C5850] hover:bg-[#EFECE4]/75 hover:text-[#1C1B18]'
-          }`}
+          className={`group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${effectiveNav === 'settings' ? NAV_BTN_ACTIVE : NAV_BTN_IDLE}`}
         >
           <Settings
-            className={`h-4 w-4 shrink-0 ${
-              effectiveNav === 'settings'
-                ? 'text-[#B84323]'
-                : 'text-[#857F74] group-hover:text-[#1C1B18]'
-            }`}
+            className={`h-4 w-4 shrink-0 ${effectiveNav === 'settings' ? 'text-[#B84323]' : 'text-[#857F74] group-hover:text-[#1C1B18]'}`}
             aria-hidden="true"
           />
           <span>Settings</span>
@@ -188,14 +146,43 @@ function SidebarNavContent({
         <div className="flex items-center justify-between px-3 pt-1 font-mono text-[10px] tabular-nums text-[#857F74]">
           <span>{typeCounts.all} files</span>
           <span>
-            {healthError
-              ? 'Offline'
-              : health?.status === 'ok'
-                ? `${health.collection_count ?? 0} chunks`
-                : 'Connecting'}
+            {healthError ? 'Offline' : health?.status === 'ok' ? `${health.collection_count ?? 0} chunks` : 'Connecting'}
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+function NavSlideDrawer({ open, onClose, wrapperClass, asideClass, ariaLabel, closeLabel, CloseIcon, navProps }) {
+  if (!open) return null;
+  return (
+    <div
+      className={`fixed inset-0 z-40 bg-[#1C1B18]/30 backdrop-blur-[2px] ${wrapperClass}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <aside className={`h-full bg-[#F6F4EE] shadow-2xl ${asideClass}`}>
+        <SidebarNavContent
+          {...navProps}
+          onOpenCapture={() => {
+            onClose();
+            navProps.onOpenCapture();
+          }}
+          headerRight={
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={closeLabel}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850] hover:text-[#1C1B18]"
+            >
+              <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          }
+        />
+      </aside>
     </div>
   );
 }
@@ -211,31 +198,27 @@ export function DesktopAndTabletSidebar({
 }) {
   const [tabletExpanded, setTabletExpanded] = useState(false);
   const effectiveNav = isSearchActive ? null : activeNav;
-
-  function handleNavClick(nextNav) {
+  const handleNavClick = (nextNav) => {
     setTabletExpanded(false);
     onSelectNav(nextNav);
-  }
+  };
+  const sharedProps = { activeNav, isSearchActive, typeCounts, health, healthError, onSelectNav: handleNavClick, onOpenCapture };
+  const railItemClass = (active) =>
+    `flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150 ${
+      active
+        ? 'border border-[#E3DFD5] bg-[#FFFFFF] text-[#B84323] shadow-[0_1px_2px_rgba(28,27,24,0.06)]'
+        : 'text-[#5C5850] hover:bg-[#FFFFFF]/70 hover:text-[#1C1B18]'
+    }`;
 
   return (
     <>
-      {/* Desktop Persistent Sidebar (lg+) */}
       <aside
         aria-label="Primary sidebar"
         className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col border-r border-[#E3DFD5] bg-[#EFECE4]/55"
       >
-        <SidebarNavContent
-          activeNav={activeNav}
-          isSearchActive={isSearchActive}
-          typeCounts={typeCounts}
-          health={health}
-          healthError={healthError}
-          onSelectNav={onSelectNav}
-          onOpenCapture={onOpenCapture}
-        />
+        <SidebarNavContent {...sharedProps} onSelectNav={onSelectNav} />
       </aside>
 
-      {/* Tablet Compact Icon Rail (md .. lg) */}
       <aside
         aria-label="Compact navigation rail"
         className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-16 md:shrink-0 md:flex-col md:items-center lg:hidden border-r border-[#E3DFD5] bg-[#EFECE4]/55 py-4"
@@ -263,26 +246,18 @@ export function DesktopAndTabletSidebar({
           <Plus className="h-4 w-4" aria-hidden="true" />
         </button>
 
-        <nav
-          aria-label="Compact navigation"
-          className="mt-4 flex flex-1 flex-col items-center gap-1.5"
-        >
-          {PRIMARY_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = effectiveNav === item.id;
+        <nav aria-label="Compact navigation" className="mt-4 flex flex-1 flex-col items-center gap-1.5">
+          {PRIMARY_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = effectiveNav === id;
             return (
               <button
-                key={item.id}
+                key={id}
                 type="button"
-                onClick={() => handleNavClick(item.id)}
-                aria-label={item.label}
-                title={item.label}
+                onClick={() => handleNavClick(id)}
+                aria-label={label}
+                title={label}
                 aria-current={active ? 'page' : undefined}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150 ${
-                  active
-                    ? 'border border-[#E3DFD5] bg-[#FFFFFF] text-[#B84323] shadow-[0_1px_2px_rgba(28,27,24,0.06)]'
-                    : 'text-[#5C5850] hover:bg-[#FFFFFF]/70 hover:text-[#1C1B18]'
-                }`}
+                className={railItemClass(active)}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -297,11 +272,7 @@ export function DesktopAndTabletSidebar({
             aria-label="Settings"
             title="Settings"
             aria-current={effectiveNav === 'settings' ? 'page' : undefined}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-150 ${
-              effectiveNav === 'settings'
-                ? 'border border-[#E3DFD5] bg-[#FFFFFF] text-[#B84323] shadow-[0_1px_2px_rgba(28,27,24,0.06)]'
-                : 'text-[#5C5850] hover:bg-[#FFFFFF]/70 hover:text-[#1C1B18]'
-            }`}
+            className={railItemClass(effectiveNav === 'settings')}
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -309,43 +280,16 @@ export function DesktopAndTabletSidebar({
         </div>
       </aside>
 
-      {/* Tablet Expanded Slide-Over Drawer */}
-      {tabletExpanded && (
-        <div
-          className="fixed inset-0 z-40 hidden bg-[#1C1B18]/30 backdrop-blur-[2px] md:flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Workspace navigation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setTabletExpanded(false);
-          }}
-        >
-          <aside className="h-full w-60 border-r border-[#E3DFD5] bg-[#F6F4EE] shadow-2xl">
-            <SidebarNavContent
-              activeNav={activeNav}
-              isSearchActive={isSearchActive}
-              typeCounts={typeCounts}
-              health={health}
-              healthError={healthError}
-              onSelectNav={handleNavClick}
-              onOpenCapture={() => {
-                setTabletExpanded(false);
-                onOpenCapture();
-              }}
-              headerRight={
-                <button
-                  type="button"
-                  onClick={() => setTabletExpanded(false)}
-                  aria-label="Collapse navigation"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850] hover:text-[#1C1B18]"
-                >
-                  <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              }
-            />
-          </aside>
-        </div>
-      )}
+      <NavSlideDrawer
+        open={tabletExpanded}
+        onClose={() => setTabletExpanded(false)}
+        wrapperClass="hidden md:flex lg:hidden"
+        asideClass="w-60 border-r border-[#E3DFD5]"
+        ariaLabel="Workspace navigation"
+        closeLabel="Collapse navigation"
+        CloseIcon={PanelLeftClose}
+        navProps={sharedProps}
+      />
     </>
   );
 }
@@ -362,15 +306,26 @@ export function MobileNavShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const effectiveNav = isSearchActive ? null : activeNav;
   const isLibraryActive = ['all', 'image', 'pdf', 'note'].includes(effectiveNav);
-
-  function handleNavSelect(nextNav) {
+  const handleNavSelect = (nextNav) => {
     setMenuOpen(false);
     onSelectNav(nextNav);
-  }
+  };
+
+  const renderBottomTab = (id, label, Icon, active) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => handleNavSelect(id)}
+      aria-current={active ? 'page' : undefined}
+      className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${active ? 'text-[#B84323]' : 'text-[#5C5850]'}`}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
 
   return (
     <>
-      {/* Mobile Top Bar (< md) */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E3DFD5] bg-[#F6F4EE]/95 px-4 py-2.5 backdrop-blur-md md:hidden">
         <div className="flex items-center gap-2">
           <BrandLockup onGoHome={() => handleNavSelect('home')} />
@@ -399,35 +354,12 @@ export function MobileNavShell({
         </div>
       </header>
 
-      {/* Mobile Compact Bottom Navigation (< md) */}
       <nav
         aria-label="Mobile bottom navigation"
         className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 items-center border-t border-[#E3DFD5] bg-[#FAF8F3]/95 px-1 backdrop-blur-md md:hidden"
       >
-        <button
-          type="button"
-          onClick={() => handleNavSelect('home')}
-          aria-current={effectiveNav === 'home' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
-            effectiveNav === 'home' ? 'text-[#B84323]' : 'text-[#5C5850]'
-          }`}
-        >
-          <Home className="h-4 w-4" aria-hidden="true" />
-          <span>Home</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleNavSelect('all')}
-          aria-current={isLibraryActive ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
-            isLibraryActive ? 'text-[#B84323]' : 'text-[#5C5850]'
-          }`}
-        >
-          <FolderOpen className="h-4 w-4" aria-hidden="true" />
-          <span>All Files</span>
-        </button>
-
+        {renderBottomTab('home', 'Home', Home, effectiveNav === 'home')}
+        {renderBottomTab('all', 'All Files', FolderOpen, isLibraryActive)}
         <div className="flex items-center justify-center">
           <button
             type="button"
@@ -438,69 +370,20 @@ export function MobileNavShell({
             <Plus className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => handleNavSelect('recent')}
-          aria-current={effectiveNav === 'recent' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
-            effectiveNav === 'recent' ? 'text-[#B84323]' : 'text-[#5C5850]'
-          }`}
-        >
-          <Clock className="h-4 w-4" aria-hidden="true" />
-          <span>Recent</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleNavSelect('settings')}
-          aria-current={effectiveNav === 'settings' ? 'page' : undefined}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-medium ${
-            effectiveNav === 'settings' ? 'text-[#B84323]' : 'text-[#5C5850]'
-          }`}
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          <span>Settings</span>
-        </button>
+        {renderBottomTab('recent', 'Recent', Clock, effectiveNav === 'recent')}
+        {renderBottomTab('settings', 'Settings', Settings, effectiveNav === 'settings')}
       </nav>
 
-      {/* Mobile Full 7-Destination Slide-Over Menu */}
-      {menuOpen && (
-        <div
-          className="fixed inset-0 z-40 flex justify-end bg-[#1C1B18]/30 backdrop-blur-[2px] md:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Workspace menu"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMenuOpen(false);
-          }}
-        >
-          <aside className="h-full w-64 border-l border-[#E3DFD5] bg-[#F6F4EE] shadow-2xl">
-            <SidebarNavContent
-              activeNav={activeNav}
-              isSearchActive={isSearchActive}
-              typeCounts={typeCounts}
-              health={health}
-              healthError={healthError}
-              onSelectNav={handleNavSelect}
-              onOpenCapture={() => {
-                setMenuOpen(false);
-                onOpenCapture();
-              }}
-              headerRight={
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#FFFFFF] text-[#5C5850]"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              }
-            />
-          </aside>
-        </div>
-      )}
+      <NavSlideDrawer
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        wrapperClass="flex justify-end md:hidden"
+        asideClass="w-64 border-l border-[#E3DFD5]"
+        ariaLabel="Workspace menu"
+        closeLabel="Close navigation menu"
+        CloseIcon={X}
+        navProps={{ activeNav, isSearchActive, typeCounts, health, healthError, onSelectNav: handleNavSelect, onOpenCapture }}
+      />
     </>
   );
 }

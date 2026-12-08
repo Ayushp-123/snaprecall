@@ -28,19 +28,26 @@ import {
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.md';
 
+const STATUS_STYLES = {
+  indexing: { label: 'Indexing', cls: 'border-[#E8C4B9] bg-[#FBF1EE] text-[#B84323]', spin: true },
+  indexed: { label: 'Indexed', cls: 'border-[#BBD6C7] bg-[#EFF7F2] text-[#1F563E]', check: true },
+  duplicate: { label: 'Duplicate', cls: 'border-[#D8B98B] bg-[#FDF7EC] text-[#7A5218]' },
+  error: { label: 'Error', cls: 'border-[#E5A999] bg-[#FBF1EE] text-[#8F2D13]' },
+  ready: { label: 'Ready', cls: 'border-[#E3DFD5] bg-[#FFFFFF] text-[#857F74]' },
+};
+
 function isEditableTarget(target) {
   if (!target || !(target instanceof Element)) return false;
   if (target.isContentEditable) return true;
   return Boolean(
-    target.closest(
-      'input:not([type="file"]), textarea, select, [contenteditable="true"], [contenteditable=""]'
-    )
+    target.closest('input:not([type="file"]), textarea, select, [contenteditable="true"], [contenteditable=""]')
   );
 }
 
-function revokePreview(url) {
-  if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-    URL.revokeObjectURL(url);
+function revokeEntries(entries) {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+  for (const entry of entries || []) {
+    if (entry?.previewUrl) URL.revokeObjectURL(entry.previewUrl);
   }
 }
 
@@ -58,75 +65,31 @@ function QueueThumbnail({ entry, compact = false }) {
       />
     );
   }
-
+  const Icon = kind === 'pdf' ? FileText : kind === 'image' ? ImageIcon : StickyNote;
   return (
-    <div
-      className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#EFECE4] text-[#5C5850]`}
-    >
-      {kind === 'pdf' ? (
-        <FileText className={iconClass} />
-      ) : kind === 'image' ? (
-        <ImageIcon className={iconClass} />
-      ) : (
-        <StickyNote className={iconClass} />
-      )}
+    <div className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-lg border border-[#E3DFD5] bg-[#EFECE4] text-[#5C5850]`}>
+      <Icon className={iconClass} />
     </div>
   );
 }
 
 function StatusBadge({ status }) {
-  if (status === 'indexing') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#E8C4B9] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#B84323]">
-        <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
-        Indexing
-      </span>
-    );
-  }
-  if (status === 'indexed') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#BBD6C7] bg-[#EFF7F2] px-2 py-0.5 font-mono text-[10px] text-[#1F563E]">
-        <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
-        Indexed
-      </span>
-    );
-  }
-  if (status === 'duplicate') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#D8B98B] bg-[#FDF7EC] px-2 py-0.5 font-mono text-[10px] text-[#7A5218]">
-        Duplicate
-      </span>
-    );
-  }
-  if (status === 'error') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#E5A999] bg-[#FBF1EE] px-2 py-0.5 font-mono text-[10px] text-[#8F2D13]">
-        Error
-      </span>
-    );
-  }
+  const cfg = STATUS_STYLES[status] || STATUS_STYLES.ready;
   return (
-    <span className="inline-flex items-center rounded-full border border-[#E3DFD5] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] text-[#857F74]">
-      Ready
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${cfg.cls}`}>
+      {cfg.spin && <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />}
+      {cfg.check && <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />}
+      {cfg.label}
     </span>
   );
 }
 
-function DuplicateConflictBox({
-  record,
-  disabled,
-  onInspectItem,
-  onForceSave,
-  compact = false,
-}) {
+function DuplicateConflictBox({ record, disabled, onInspectItem, onForceSave, compact = false }) {
   if (!record) return null;
-
   return (
     <div
       role="status"
-      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D8B98B] bg-[#FDF7EC] text-[#4D3818] ${
-        compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3 py-2 text-xs'
-      }`}
+      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D8B98B] bg-[#FDF7EC] text-[#4D3818] ${compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3 py-2 text-xs'}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <CopyCheck className="h-3.5 w-3.5 shrink-0 text-[#B84323]" />
@@ -172,7 +135,7 @@ export default function IngestPanel({
   const inputRef = useRef(null);
   const sectionRef = useRef(null);
 
-  const [captureMode, setCaptureMode] = useState('file'); // 'file' | 'note'
+  const [captureMode, setCaptureMode] = useState('file');
   const [queuedFiles, setQueuedFiles] = useState([]);
   const queuedFilesRef = useRef(queuedFiles);
   queuedFilesRef.current = queuedFiles;
@@ -180,7 +143,6 @@ export default function IngestPanel({
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
   const [note, setNote] = useState('');
-
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [batchProgress, setBatchProgress] = useState(null);
@@ -189,68 +151,46 @@ export default function IngestPanel({
   const [noteDuplicateConflict, setNoteDuplicateConflict] = useState(null);
   const [successRecord, setSuccessRecord] = useState(null);
 
-  useEffect(() => {
-    return () => {
-      for (const entry of queuedFilesRef.current) {
-        revokePreview(entry.previewUrl);
-      }
-    };
-  }, []);
+  useEffect(() => () => revokeEntries(queuedFilesRef.current), []);
+
+  function resetFeedback() {
+    setErrorMessage('');
+    setBatchSummary(null);
+    setSuccessRecord(null);
+    setNoteDuplicateConflict(null);
+  }
 
   function appendIncomingFiles(fileList, { fromClipboard = false } = {}) {
     const incoming = Array.from(fileList || []).filter(Boolean);
     if (incoming.length === 0) return;
-
-    setQueuedFiles((prev) =>
-      appendFilesToQueue(prev, incoming, { fromClipboard })
-    );
-    setErrorMessage('');
-    setBatchSummary(null);
-    setSuccessRecord(null);
+    setQueuedFiles((prev) => appendFilesToQueue(prev, incoming, { fromClipboard }));
+    resetFeedback();
   }
 
   useEffect(() => {
     if (captureMode !== 'file' || !enableGlobalPaste) return undefined;
-
     function handleWindowPaste(event) {
-      if (isSubmitting) return;
-      if (!sectionRef.current || sectionRef.current.getClientRects().length === 0) {
-        return;
-      }
-      const activeEl =
-        event.target instanceof Element ? event.target : document.activeElement;
-      if (isEditableTarget(activeEl)) {
-        return;
-      }
+      if (isSubmitting || !sectionRef.current || sectionRef.current.getClientRects().length === 0) return;
+      const activeEl = event.target instanceof Element ? event.target : document.activeElement;
+      if (isEditableTarget(activeEl)) return;
 
       const items = Array.from(event.clipboardData?.items || []);
       const imageBlobs = items
-        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
-        .map((item) => item.getAsFile())
+        .filter((i) => i.kind === 'file' && i.type.startsWith('image/'))
+        .map((i) => i.getAsFile())
         .filter(Boolean);
+      const blobs = imageBlobs.length > 0
+        ? imageBlobs
+        : Array.from(event.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
+      if (blobs.length === 0) return;
 
-      const fallbackBlobs =
-        imageBlobs.length > 0
-          ? imageBlobs
-          : Array.from(event.clipboardData?.files || []).filter((file) =>
-              file.type.startsWith('image/')
-            );
-
-      if (fallbackBlobs.length === 0) return;
       event.preventDefault();
-
       const now = new Date();
-      const pastedFiles = fallbackBlobs.map((blob) => {
-        const mimeType = blob.type || 'image/png';
-        return new File(
-          [blob],
-          buildClipboardImageFilename(mimeType, now),
-          { type: mimeType }
-        );
-      });
-      appendIncomingFiles(pastedFiles, { fromClipboard: true });
+      appendIncomingFiles(
+        blobs.map((b) => new File([b], buildClipboardImageFilename(b.type || 'image/png', now), { type: b.type || 'image/png' })),
+        { fromClipboard: true }
+      );
     }
-
     window.addEventListener('paste', handleWindowPaste);
     return () => window.removeEventListener('paste', handleWindowPaste);
   }, [captureMode, enableGlobalPaste, isSubmitting]);
@@ -258,27 +198,13 @@ export default function IngestPanel({
   function handleModeSwitch(nextMode) {
     if (nextMode === captureMode || isSubmitting) return;
     setCaptureMode(nextMode);
-    setErrorMessage('');
-    setBatchSummary(null);
-    setNoteDuplicateConflict(null);
-    setSuccessRecord(null);
-  }
-
-  function handleFileInputChange(event) {
-    const files = Array.from(event.target.files || []);
-    if (files.length > 0) {
-      appendIncomingFiles(files);
-    }
-    event.target.value = '';
+    resetFeedback();
   }
 
   function removeQueueEntry(entryId) {
     if (isSubmitting) return;
     setQueuedFiles((prev) => {
-      const target = prev.find((item) => item.id === entryId);
-      if (target) {
-        revokePreview(target.previewUrl);
-      }
+      revokeEntries(prev.filter((item) => item.id === entryId));
       return prev.filter((item) => item.id !== entryId);
     });
     setErrorMessage('');
@@ -287,58 +213,23 @@ export default function IngestPanel({
 
   function clearQueue() {
     if (isSubmitting) return;
-    for (const entry of queuedFiles) {
-      revokePreview(entry.previewUrl);
-    }
+    revokeEntries(queuedFiles);
     setQueuedFiles([]);
     setErrorMessage('');
     setBatchSummary(null);
-    if (inputRef.current) {
-      inputRef.current.value = '';
-    }
-  }
-
-  function handleDragOver(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!isSubmitting) {
-      setIsDragging(true);
-    }
-  }
-
-  function handleDragLeave(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    setIsDragging(false);
-  }
-
-  function handleDrop(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    setIsDragging(false);
-    if (isSubmitting) return;
-    const files = Array.from(event.dataTransfer.files || []);
-    if (files.length > 0) {
-      appendIncomingFiles(files);
-    }
+    if (inputRef.current) inputRef.current.value = '';
   }
 
   function updateQueueEntry(entryId, patch) {
-    setQueuedFiles((prev) =>
-      prev.map((item) => (item.id === entryId ? { ...item, ...patch } : item))
-    );
+    setQueuedFiles((prev) => prev.map((item) => (item.id === entryId ? { ...item, ...patch } : item)));
   }
 
   async function submitFileBatch() {
-    const itemsToProcess = queuedFiles.filter(
-      (entry) => entry.status === 'ready' || entry.status === 'error'
-    );
+    const itemsToProcess = queuedFiles.filter((e) => e.status === 'ready' || e.status === 'error');
     if (itemsToProcess.length === 0 || isSubmitting) return;
 
     setIsSubmitting(true);
-    setErrorMessage('');
-    setBatchSummary(null);
-    setSuccessRecord(null);
+    resetFeedback();
 
     let indexedCount = 0;
     let duplicateCount = 0;
@@ -350,12 +241,7 @@ export default function IngestPanel({
       for (let i = 0; i < itemsToProcess.length; i += 1) {
         const entry = itemsToProcess[i];
         setBatchProgress({ current: i + 1, total: itemsToProcess.length });
-        updateQueueEntry(entry.id, {
-          status: 'indexing',
-          error: '',
-          duplicateOf: null,
-        });
-
+        updateQueueEntry(entry.id, { status: 'indexing', error: '', duplicateOf: null });
         try {
           const created = await ingestFile(entry.file, note, { force: false });
           indexedCount += 1;
@@ -366,58 +252,34 @@ export default function IngestPanel({
         } catch (err) {
           if (err?.status === 409 && err?.duplicateOf) {
             duplicateCount += 1;
-            updateQueueEntry(entry.id, {
-              status: 'duplicate',
-              duplicateOf: err.duplicateOf,
-            });
+            updateQueueEntry(entry.id, { status: 'duplicate', duplicateOf: err.duplicateOf });
           } else {
             errorCount += 1;
-            updateQueueEntry(entry.id, {
-              status: 'error',
-              error: err?.message || 'Could not index file.',
-            });
+            updateQueueEntry(entry.id, { status: 'error', error: err?.message || 'Could not index file.' });
           }
         }
       }
 
       if (succeededIds.size > 0) {
         setQueuedFiles((prev) => {
-          for (const entry of prev) {
-            if (succeededIds.has(entry.id)) {
-              revokePreview(entry.previewUrl);
-            }
-          }
-          return prev.filter((entry) => !succeededIds.has(entry.id));
+          revokeEntries(prev.filter((e) => succeededIds.has(e.id)));
+          return prev.filter((e) => !succeededIds.has(e.id));
         });
       }
 
-      if (
-        itemsToProcess.length === 1 &&
-        indexedCount === 1 &&
-        duplicateCount === 0 &&
-        errorCount === 0
-      ) {
+      if (duplicateCount === 0 && errorCount === 0) {
         setNote('');
-        setSuccessRecord(lastCreated);
-      } else if (duplicateCount === 0 && errorCount === 0) {
-        setNote('');
-        setBatchSummary({
-          text: formatBatchSummary({
-            total: itemsToProcess.length,
-            indexed: indexedCount,
-            duplicates: 0,
-            errors: 0,
-          }),
-          hasIssues: false,
-        });
+        if (itemsToProcess.length === 1 && indexedCount === 1) {
+          setSuccessRecord(lastCreated);
+        } else {
+          setBatchSummary({
+            text: formatBatchSummary({ total: itemsToProcess.length, indexed: indexedCount, duplicates: 0, errors: 0 }),
+            hasIssues: false,
+          });
+        }
       } else if (itemsToProcess.length > 1) {
         setBatchSummary({
-          text: formatBatchSummary({
-            total: itemsToProcess.length,
-            indexed: indexedCount,
-            duplicates: duplicateCount,
-            errors: errorCount,
-          }),
+          text: formatBatchSummary({ total: itemsToProcess.length, indexed: indexedCount, duplicates: duplicateCount, errors: errorCount }),
           hasIssues: true,
         });
       }
@@ -434,29 +296,17 @@ export default function IngestPanel({
     setIsSubmitting(true);
     setBatchProgress({ current: 1, total: 1 });
     setErrorMessage('');
-    updateQueueEntry(entryId, {
-      status: 'indexing',
-      error: '',
-      duplicateOf: null,
-    });
-
+    updateQueueEntry(entryId, { status: 'indexing', error: '', duplicateOf: null });
     try {
       const created = await ingestFile(entry.file, note, { force: true });
       setQueuedFiles((prev) => {
-        for (const item of prev) {
-          if (item.id === entryId) {
-            revokePreview(item.previewUrl);
-          }
-        }
-        return prev.filter((item) => item.id !== entryId);
+        revokeEntries(prev.filter((i) => i.id === entryId));
+        return prev.filter((i) => i.id !== entryId);
       });
       setSuccessRecord(created);
       onIngested?.(created);
     } catch (err) {
-      updateQueueEntry(entryId, {
-        status: 'error',
-        error: err?.message || 'Could not save file.',
-      });
+      updateQueueEntry(entryId, { status: 'error', error: err?.message || 'Could not save file.' });
     } finally {
       setBatchProgress(null);
       setIsSubmitting(false);
@@ -465,117 +315,61 @@ export default function IngestPanel({
 
   async function submitQuickNoteCapture({ force = false } = {}) {
     if (isSubmitting || !noteContent.trim()) return;
-
     setIsSubmitting(true);
-    setErrorMessage('');
-    setNoteDuplicateConflict(null);
-    setSuccessRecord(null);
-
+    resetFeedback();
     try {
-      const created = await ingestQuickNote(
-        { title: noteTitle, content: noteContent, note },
-        { force }
-      );
+      const created = await ingestQuickNote({ title: noteTitle, content: noteContent, note }, { force });
       setNoteTitle('');
       setNoteContent('');
       setNote('');
       setSuccessRecord(created);
       onIngested?.(created);
     } catch (err) {
-      if (err?.status === 409 && err?.duplicateOf) {
-        setNoteDuplicateConflict(err.duplicateOf);
-      } else {
-        setErrorMessage(err?.message || 'Could not save note.');
-      }
+      if (err?.status === 409 && err?.duplicateOf) setNoteDuplicateConflict(err.duplicateOf);
+      else setErrorMessage(err?.message || 'Could not save note.');
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    if (captureMode === 'file') {
-      submitFileBatch();
-    } else {
-      submitQuickNoteCapture({ force: false });
-    }
-  }
-
-  const actionableCount = queuedFiles.filter(
-    (entry) => entry.status === 'ready' || entry.status === 'error'
-  ).length;
+  const actionableCount = queuedFiles.filter((e) => e.status === 'ready' || e.status === 'error').length;
   const singleEntry = queuedFiles.length === 1 ? queuedFiles[0] : null;
-  const submitDisabled =
-    isSubmitting ||
-    (captureMode === 'file' ? actionableCount === 0 : !noteContent.trim());
-
-  const fileButtonLabel =
-    actionableCount >= 2 ? `Index (${actionableCount})` : 'Index';
-
-  const progressPercent =
-    batchProgress && batchProgress.total > 0
-      ? Math.round((batchProgress.current / batchProgress.total) * 100)
-      : 0;
+  const submitDisabled = isSubmitting || (captureMode === 'file' ? actionableCount === 0 : !noteContent.trim());
+  const progressPercent = batchProgress && batchProgress.total > 0 ? Math.round((batchProgress.current / batchProgress.total) * 100) : 0;
+  const inputClass =
+    'w-full rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]';
 
   return (
-    <section
-      ref={sectionRef}
-      aria-label="Capture"
-      className="sr-card overflow-hidden rounded-2xl"
-    >
-      {/* Card Header + Mode Switcher */}
+    <section ref={sectionRef} aria-label="Capture" className="sr-card overflow-hidden rounded-2xl">
       <div className="flex items-center justify-between gap-2.5 border-b border-[#EFECE4] bg-[#FAF8F3] px-4 py-3.5 sm:px-5">
         <h2 className="font-serif text-[20px] font-medium leading-none tracking-[-0.015em] text-[#1C1B18]">
           {title}
         </h2>
 
         <div className="flex items-center gap-2">
-          <div
-            role="tablist"
-            aria-label="Capture mode"
-            className="grid w-36 grid-cols-2 rounded-xl border border-[#E3DFD5] bg-[#EFECE4] p-0.5 sm:w-40"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={captureMode === 'file'}
-              onClick={() => handleModeSwitch('file')}
-              disabled={isSubmitting}
-              className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-                captureMode === 'file'
-                  ? 'bg-[#FFFFFF] font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.07)]'
-                  : 'text-[#5C5850] hover:text-[#1C1B18]'
-              }`}
-            >
-              <Upload
-                className={`h-3.5 w-3.5 ${
-                  captureMode === 'file' ? 'text-[#B84323]' : ''
-                }`}
-                aria-hidden="true"
-              />
-              <span>File</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={captureMode === 'note'}
-              onClick={() => handleModeSwitch('note')}
-              disabled={isSubmitting}
-              className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
-                captureMode === 'note'
-                  ? 'bg-[#FFFFFF] font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.07)]'
-                  : 'text-[#5C5850] hover:text-[#1C1B18]'
-              }`}
-            >
-              <StickyNote
-                className={`h-3.5 w-3.5 ${
-                  captureMode === 'note' ? 'text-[#B84323]' : ''
-                }`}
-                aria-hidden="true"
-              />
-              <span>Note</span>
-            </button>
+          <div role="tablist" aria-label="Capture mode" className="grid w-36 grid-cols-2 rounded-xl border border-[#E3DFD5] bg-[#EFECE4] p-0.5 sm:w-40">
+            {[
+              { id: 'file', label: 'File', Icon: Upload },
+              { id: 'note', label: 'Note', Icon: StickyNote },
+            ].map(({ id, label, Icon }) => {
+              const active = captureMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleModeSwitch(id)}
+                  disabled={isSubmitting}
+                  className={`flex items-center justify-center gap-1.5 rounded-[9px] py-1 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B84323]/25 ${
+                    active ? 'bg-[#FFFFFF] font-medium text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.07)]' : 'text-[#5C5850] hover:text-[#1C1B18]'
+                  }`}
+                >
+                  <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#B84323]' : ''}`} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {onClose && (
@@ -591,7 +385,14 @@ export default function IngestPanel({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4.5 p-4 sm:p-5">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (captureMode === 'file') submitFileBatch();
+          else submitQuickNoteCapture({ force: false });
+        }}
+        className="space-y-4.5 p-4 sm:p-5"
+      >
         {captureMode === 'file' ? (
           <>
             <input
@@ -600,7 +401,10 @@ export default function IngestPanel({
               type="file"
               multiple
               accept={ACCEPTED_EXTENSIONS}
-              onChange={handleFileInputChange}
+              onChange={(e) => {
+                if (e.target.files?.length) appendIncomingFiles(e.target.files);
+                e.target.value = '';
+              }}
               disabled={isSubmitting}
               className="sr-only"
             />
@@ -608,9 +412,22 @@ export default function IngestPanel({
             {queuedFiles.length === 0 ? (
               <label
                 htmlFor={fileInputId}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!isSubmitting) setIsDragging(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                  if (!isSubmitting && e.dataTransfer.files?.length) appendIncomingFiles(e.dataTransfer.files);
+                }}
                 className={`group flex min-h-[192px] cursor-pointer flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed px-4 py-8 text-center transition-all duration-150 focus-within:border-[#B84323] focus-within:ring-4 focus-within:ring-[#B84323]/12 ${
                   isDragging
                     ? 'scale-[0.996] border-[#B84323] bg-[#FBF1EE] shadow-inner'
@@ -619,9 +436,7 @@ export default function IngestPanel({
               >
                 <span
                   className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl border bg-[#FFFFFF] shadow-[0_2px_6px_rgba(28,27,24,0.06)] transition-all duration-150 group-hover:-translate-y-0.5 group-hover:shadow-[0_6px_14px_-4px_rgba(184,67,35,0.2)] ${
-                    isDragging
-                      ? 'border-[#B84323] text-[#B84323]'
-                      : 'border-[#E3DFD5] text-[#B84323] group-hover:border-[#B84323]/60'
+                    isDragging ? 'border-[#B84323] text-[#B84323]' : 'border-[#E3DFD5] text-[#B84323] group-hover:border-[#B84323]/60'
                   }`}
                 >
                   <Upload className="h-4.5 w-4.5" aria-hidden="true" />
@@ -638,12 +453,23 @@ export default function IngestPanel({
               </label>
             ) : (
               <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                className={`overflow-hidden rounded-xl border bg-[#FAF8F3] transition-all duration-150 ${
-                  isDragging ? 'border-[#B84323] bg-[#FBF1EE]' : 'border-[#E3DFD5]'
-                }`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!isSubmitting) setIsDragging(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                  if (!isSubmitting && e.dataTransfer.files?.length) appendIncomingFiles(e.dataTransfer.files);
+                }}
+                className={`overflow-hidden rounded-xl border bg-[#FAF8F3] transition-all duration-150 ${isDragging ? 'border-[#B84323] bg-[#FBF1EE]' : 'border-[#E3DFD5]'}`}
               >
                 <div className="flex items-center justify-between border-b border-[#EFECE4] bg-[#F4F1EA] px-3 py-1.5">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#5C5850]">
@@ -654,11 +480,7 @@ export default function IngestPanel({
                   <div className="flex items-center gap-2.5">
                     <label
                       htmlFor={fileInputId}
-                      className={`inline-flex items-center gap-1 font-mono text-[10px] font-medium text-[#B84323] ${
-                        isSubmitting
-                          ? 'pointer-events-none opacity-40'
-                          : 'cursor-pointer hover:underline'
-                      }`}
+                      className={`inline-flex items-center gap-1 font-mono text-[10px] font-medium text-[#B84323] ${isSubmitting ? 'pointer-events-none opacity-40' : 'cursor-pointer hover:underline'}`}
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
                       Add
@@ -675,17 +497,8 @@ export default function IngestPanel({
                 </div>
 
                 {batchProgress && isSubmitting && (
-                  <div
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={batchProgress.total}
-                    aria-valuenow={batchProgress.current}
-                    className="h-1 w-full overflow-hidden bg-[#EFECE4]"
-                  >
-                    <div
-                      className="h-full bg-[#B84323] transition-all duration-200"
-                      style={{ width: `${progressPercent}%` }}
-                    />
+                  <div role="progressbar" aria-valuemin={0} aria-valuemax={batchProgress.total} aria-valuenow={batchProgress.current} className="h-1 w-full overflow-hidden bg-[#EFECE4]">
+                    <div className="h-full bg-[#B84323] transition-all duration-200" style={{ width: `${progressPercent}%` }} />
                   </div>
                 )}
 
@@ -693,12 +506,8 @@ export default function IngestPanel({
                   <div className="space-y-2.5 p-3">
                     <div className="flex items-start gap-3">
                       <QueueThumbnail entry={singleEntry} />
-
                       <div className="min-w-0 flex-1">
-                        <p
-                          className="truncate text-sm font-medium text-[#1C1B18]"
-                          title={singleEntry.file.name}
-                        >
+                        <p className="truncate text-sm font-medium text-[#1C1B18]" title={singleEntry.file.name}>
                           {singleEntry.file.name}
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#857F74]">
@@ -709,12 +518,9 @@ export default function IngestPanel({
                               Clipboard
                             </span>
                           )}
-                          {singleEntry.status !== 'ready' && (
-                            <StatusBadge status={singleEntry.status} />
-                          )}
+                          {singleEntry.status !== 'ready' && <StatusBadge status={singleEntry.status} />}
                         </div>
                       </div>
-
                       <button
                         type="button"
                         onClick={() => removeQueueEntry(singleEntry.id)}
@@ -725,7 +531,6 @@ export default function IngestPanel({
                         <X className="h-4 w-4" />
                       </button>
                     </div>
-
                     {singleEntry.status === 'duplicate' && singleEntry.duplicateOf && (
                       <DuplicateConflictBox
                         record={singleEntry.duplicateOf}
@@ -734,39 +539,24 @@ export default function IngestPanel({
                         onForceSave={() => handleForceQueuedItem(singleEntry.id)}
                       />
                     )}
-
                     {singleEntry.status === 'error' && singleEntry.error && (
-                      <div
-                        role="alert"
-                        className="flex items-start gap-2 rounded-xl border border-[#E5A999] bg-[#FBF1EE] px-2.5 py-2 text-xs text-[#8F2D13]"
-                      >
+                      <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#E5A999] bg-[#FBF1EE] px-2.5 py-2 text-xs text-[#8F2D13]">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{singleEntry.error}</span>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <ul
-                    aria-label="Queued files"
-                    className="max-h-60 divide-y divide-[#EFECE4] overflow-y-auto"
-                  >
+                  <ul aria-label="Queued files" className="max-h-60 divide-y divide-[#EFECE4] overflow-y-auto">
                     {queuedFiles.map((entry) => (
                       <li
                         key={entry.id}
-                        className={`space-y-1.5 px-3 py-2 transition-colors duration-150 ${
-                          entry.status === 'indexing'
-                            ? 'border-l-2 border-l-[#B84323] bg-[#FBF1EE]/45'
-                            : ''
-                        }`}
+                        className={`space-y-1.5 px-3 py-2 transition-colors duration-150 ${entry.status === 'indexing' ? 'border-l-2 border-l-[#B84323] bg-[#FBF1EE]/45' : ''}`}
                       >
                         <div className="flex items-center gap-2.5">
                           <QueueThumbnail entry={entry} compact />
-
                           <div className="min-w-0 flex-1">
-                            <p
-                              className="truncate text-xs font-medium text-[#1C1B18]"
-                              title={entry.file.name}
-                            >
+                            <p className="truncate text-xs font-medium text-[#1C1B18]" title={entry.file.name}>
                               {entry.file.name}
                             </p>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#857F74]">
@@ -774,7 +564,6 @@ export default function IngestPanel({
                               <StatusBadge status={entry.status} />
                             </div>
                           </div>
-
                           <button
                             type="button"
                             onClick={() => removeQueueEntry(entry.id)}
@@ -785,7 +574,6 @@ export default function IngestPanel({
                             <X className="h-3.5 w-3.5" />
                           </button>
                         </div>
-
                         {entry.status === 'duplicate' && entry.duplicateOf && (
                           <DuplicateConflictBox
                             compact
@@ -795,7 +583,6 @@ export default function IngestPanel({
                             onForceSave={() => handleForceQueuedItem(entry.id)}
                           />
                         )}
-
                         {entry.status === 'error' && entry.error && (
                           <p className="rounded-lg border border-[#E5A999] bg-[#FBF1EE] px-2.5 py-1 text-[11px] text-[#8F2D13]">
                             {entry.error}
@@ -811,10 +598,7 @@ export default function IngestPanel({
         ) : (
           <div className="space-y-3">
             <div>
-              <label
-                htmlFor={noteTitleId}
-                className="mb-1 block text-xs font-medium text-[#5C5850]"
-              >
+              <label htmlFor={noteTitleId} className="mb-1 block text-xs font-medium text-[#5C5850]">
                 Title (optional)
               </label>
               <input
@@ -827,15 +611,12 @@ export default function IngestPanel({
                 }}
                 disabled={isSubmitting}
                 placeholder="Title"
-                className="h-9.5 w-full rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+                className={`h-9.5 ${inputClass}`}
               />
             </div>
 
             <div>
-              <label
-                htmlFor={noteContentId}
-                className="mb-1 block text-xs font-medium text-[#5C5850]"
-              >
+              <label htmlFor={noteContentId} className="mb-1 block text-xs font-medium text-[#5C5850]">
                 Note or URL
               </label>
               <textarea
@@ -848,27 +629,18 @@ export default function IngestPanel({
                 }}
                 disabled={isSubmitting}
                 placeholder="Paste note or URL..."
-                className="w-full resize-y rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 py-2 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+                className={`resize-y py-2 ${inputClass}`}
               />
             </div>
           </div>
         )}
 
-        {/* Context Field + Tactile One-Tap Context Tags */}
         <div>
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor={noteInputId}
-              className="text-xs font-medium text-[#5C5850]"
-            >
+            <label htmlFor={noteInputId} className="text-xs font-medium text-[#5C5850]">
               Context (optional)
             </label>
-
-            <div
-              role="group"
-              aria-label="Context tags"
-              className="flex flex-wrap items-center gap-1.5"
-            >
+            <div role="group" aria-label="Context tags" className="flex flex-wrap items-center gap-1.5">
               {CONTEXT_TAGS.map((tag) => {
                 const active = hasContextTag(note, tag);
                 return (
@@ -899,11 +671,10 @@ export default function IngestPanel({
             onChange={(e) => setNote(e.target.value)}
             disabled={isSubmitting}
             placeholder="Add context..."
-            className="h-9.5 w-full rounded-xl border border-[#CFC8B9] bg-[#FAF8F3]/65 px-3 text-sm text-[#1C1B18] placeholder:text-[#857F74] transition-all duration-150 focus:border-[#B84323] focus:bg-[#FFFFFF] focus:outline-none focus:ring-4 focus:ring-[#B84323]/10 disabled:bg-[#EFECE4]"
+            className={`h-9.5 ${inputClass}`}
           />
         </div>
 
-        {/* Quick Note Duplicate Notice */}
         {captureMode === 'note' && noteDuplicateConflict && (
           <DuplicateConflictBox
             record={noteDuplicateConflict}
@@ -913,14 +684,11 @@ export default function IngestPanel({
           />
         )}
 
-        {/* Batch Summary */}
         {batchSummary && (
           <div
             role="status"
             className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
-              batchSummary.hasIssues
-                ? 'border-[#D8B98B] bg-[#FDF7EC] text-[#4D3818]'
-                : 'border-[#BBD6C7] bg-[#EFF7F2] text-[#1F563E]'
+              batchSummary.hasIssues ? 'border-[#D8B98B] bg-[#FDF7EC] text-[#4D3818]' : 'border-[#BBD6C7] bg-[#EFF7F2] text-[#1F563E]'
             }`}
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -928,30 +696,21 @@ export default function IngestPanel({
           </div>
         )}
 
-        {/* Error */}
         {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-[#E5A999] bg-[#FBF1EE] px-3 py-2 text-xs text-[#8F2D13]"
-          >
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#E5A999] bg-[#FBF1EE] px-3 py-2 text-xs text-[#8F2D13]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Single-Item Success */}
         {successRecord && !errorMessage && !batchSummary && !noteDuplicateConflict && (
-          <div
-            role="status"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs text-[#1F563E]"
-          >
+          <div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-[#BBD6C7] bg-[#EFF7F2] px-3 py-2 text-xs text-[#1F563E]">
             <div className="flex min-w-0 items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate">
                 Indexed <strong className="font-medium">{successRecord.filename}</strong>
               </span>
             </div>
-
             {onInspectItem && (
               <button
                 type="button"
@@ -965,7 +724,6 @@ export default function IngestPanel({
           </div>
         )}
 
-        {/* Submit */}
         <button
           type="submit"
           disabled={submitDisabled}
@@ -981,7 +739,7 @@ export default function IngestPanel({
                 : 'Saving...'}
             </>
           ) : captureMode === 'file' ? (
-            fileButtonLabel
+            actionableCount >= 2 ? `Index (${actionableCount})` : 'Index'
           ) : (
             'Save'
           )}
