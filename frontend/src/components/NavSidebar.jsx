@@ -13,6 +13,7 @@ import {
   StickyNote,
   X,
 } from 'lucide-react';
+import SnapRecallLogo from './SnapRecallLogo';
 
 const PRIMARY_ITEMS = [
   { id: 'home', label: 'Home', icon: Home },
@@ -36,16 +37,14 @@ function BrandLockup({ compact = false, onGoHome }) {
         e.preventDefault();
         onGoHome?.();
       }}
+      aria-label={compact ? 'SnapRecall' : undefined}
       className="group flex items-center gap-2.5 focus:outline-none"
     >
       <span
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E3DFD5] bg-[#FFFFFF] text-[#1C1B18] shadow-[0_1px_2px_rgba(28,27,24,0.06)] transition-all duration-150 group-hover:border-[#B84323]"
         aria-hidden="true"
       >
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.4" />
-          <circle cx="8" cy="8" r="2.3" fill="#B84323" />
-        </svg>
+        <SnapRecallLogo size={20} />
       </span>
       {!compact && (
         <span className="font-serif text-[21px] font-medium leading-none tracking-[-0.025em] text-[#1C1B18]">

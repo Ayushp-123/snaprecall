@@ -136,6 +136,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Tightened `backend/` (`config.py`, `extractors.py`, `main.py`, `store.py`) and `frontend/src/` (`utils/format.js`, `components/NavSidebar.jsx`, `components/IngestPanel.jsx`, `components/LibraryView.jsx`) with `-696` net code lines (`482 insertions(+), 1178 deletions(-)` across 8 source files) while preserving all UI layout/behavior, security guards (`413` byte limit, MIME allowlist, path containment, `http(s)` URL checks, `nosniff`, generic `500` errors), and API contracts.
 - [x] Verified `pytest -v tests/test_api.py` (`17 passed in 35.31s`), `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), and `npm run build` (`built in 6.95s`).
 
+## Brand SVG Mark & Favicon
+- [x] Created `frontend/src/components/SnapRecallLogo.jsx` (geometric viewfinder brackets, chamfered `#EFECE4` archival card, terracotta `#B84323` rotated aperture core, and `#FFFFFF` focal iris) and matching `frontend/public/favicon.svg`, linked via `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />` in `frontend/index.html`.
+- [x] Replaced the placeholder square-dot SVG inside `BrandLockup` (`frontend/src/components/NavSidebar.jsx`) with `<SnapRecallLogo size={20} />` (preserving spacing/layout) and verified `node --test tests/format.test.mjs tests/api.test.mjs` (`17 passed, 0 failed`), `npm run build` (`built in 2.78s`, `dist/favicon.svg` emitted), and `pytest -v tests/test_api.py` (`17 passed in 15.77s`).
+
 ## Environment Notes & Fixes
 - **Windows Python Runtime:** Default system `python` resolves to `Python 3.15.0rc1`; `Python 3.12.10` (`py -3.12`) is used for `backend/.venv` so prebuilt binary wheels (`onnxruntime`, `torch`, `chromadb`) install cleanly.
 - **Shared Image Validation:** Extracted `prepare_image_array()` in `backend/extractors.py` so Pillow image decoding, EXIF orientation correction, and transparent PNG white-canvas compositing run consistently before OCR.
