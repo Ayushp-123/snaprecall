@@ -1,0 +1,13 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Vercel CLI local link & OIDC credentials
+.vercel
+.vercel/
+
+# Local environment secrets
+.env
+.env.local
+.env*
+!.env.example
